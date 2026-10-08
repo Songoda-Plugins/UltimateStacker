@@ -167,7 +167,7 @@
                                     <artifact>com.songoda:UltimateStacker-Recode-API</artifact>
                                     <excludeDefaults>false</excludeDefaults>
                                     <includes>
-                                        <include>net/vortexdevelopment/**</include>
+                                        <include>com/songoda/**</include>
                                     </includes>
                                 </filter>
                             </filters>

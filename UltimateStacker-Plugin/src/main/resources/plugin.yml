@@ -1,7 +1,7 @@
 name: UltimateStacker
 authors: [Songoda]
 version: ${project.version}
-main: net.vortexdevelopment.ultimatestacker.UltimateStacker
+main: com.songoda.ultimatestacker.UltimateStacker
 api-version: '1.18' # 1.18.2+
 permissions:
   ultimatestacker.break.natural:
