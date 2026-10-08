@@ -1,0 +1,35 @@
+title: "Edit Loot Entry"
+rows: 4
+size: 36
+
+# Fill patterns
+fills:
+  border:
+    material: "BLACK_STAINED_GLASS_PANE"
+    slots: [0,1,2,3,4,5,6,7,8,9,17,18,26,27,35]
+
+# Item positions
+items:
+  back:
+    slot: 31
+    material: "BARRIER"
+  
+  drop-chance:
+    slot: 11
+    material: "EXPERIENCE_BOTTLE"
+  
+  require-player-damage:
+    slot: 13
+    material: "IRON_SWORD"
+  
+  require-player-kill:
+    slot: 15
+    material: "DIAMOND_SWORD"
+  
+  min-stack-size:
+    slot: 20
+    material: "STONE"
+  
+  per-stack-scaling:
+    slot: 24
+    material: "REDSTONE"

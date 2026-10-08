@@ -1,0 +1,23 @@
+title: "Mob Loot Editor"
+rows: 6
+size: 54
+
+# Fill patterns (borders, backgrounds)
+fills:
+  border:
+    material: "BLACK_STAINED_GLASS_PANE"
+    slots: [0,1,2,3,4,5,6,7,8,9,17,18,26,27,35,36,44,45,46,47,48,49,50,51,52,53]
+
+# Item positions
+items:
+  # Back button (if needed)
+  back:
+    slot: 49
+    material: "BARRIER"
+    # Handler will be set in code
+
+# Mob type slots (will be populated dynamically)
+mob-slots:
+  start: 10
+  end: 44
+  per-row: 9

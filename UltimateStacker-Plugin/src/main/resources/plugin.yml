@@ -1,0 +1,12 @@
+name: UltimateStacker
+authors: [Songoda]
+version: ${project.version}
+main: net.vortexdevelopment.ultimatestacker.UltimateStacker
+api-version: '1.18' # 1.18.2+
+permissions:
+  ultimatestacker.break.natural:
+    description: Break world-generated (untracked) spawners for the plugin custom spawner item when that feature is enabled.
+    default: op
+  ultimatestacker.bypass.silktouch:
+    description: Receive spawner items without Silk Touch when silk touch is required in config.
+    default: op

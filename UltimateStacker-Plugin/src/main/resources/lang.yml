@@ -1,0 +1,85 @@
+# Specify custom colors. Can be used in every message send to the chat.
+# Usage: <primary-color>text or <secondary-color>text
+Colors:
+  primary-color: "#137FFF"
+  secondary-color: "#FFAA00"
+
+General:
+  Plugin Prefix: "<bold><gradient:#9200B7:#137FFF>UltimateStacker -</gradient></bold>"
+  Player Not Found: "<prefix> <primary-color>Player not found."
+  Invalid Number: "<prefix> <primary-color>Invalid number."
+  Less Than Zero: "<prefix> <primary-color>The number must be positive."
+  No Permission: "<prefix> <primary-color>You do not have permission to do this."
+  Error: "<prefix> <primary-color>An error occurred. Please contact an administrator. Error: <secondary-color><error>"
+  Player Only Command: "<prefix> <primary-color>This command can only be used by players."
+  Reload Success: "<prefix> <primary-color>Configuration reloaded successfully."
+  Invalid Amount: "<prefix> <primary-color>Invalid amount: <secondary-color><amount>"
+  Amount Min: "<prefix> <primary-color>Amount must be at least <secondary-color>1."
+  Only Living: "<prefix> <primary-color>Only living entities can be spawned."
+  Use Subcommand: "<prefix> <primary-color>Use <secondary-color><cmd> <primary-color>to find a specific mob."
+  KillAll Items: "<prefix> <primary-color>Removed <secondary-color><amount> <primary-color>stacked items from the world."
+  KillAll Entities: "<prefix> <primary-color>Removed <secondary-color><amount> <primary-color>stacked entities from the world."
+  Module Not Enabled: "<prefix> <primary-color>This module is not enabled."
+
+Commands:
+  Help Reload: "<secondary-color>/ultimatestacker reload <gray>- <white>Reload the plugin configuration."
+  Help Loot: "<secondary-color>/ultimatestacker loot <gray>- <white>Open the mob loot editor."
+  Help Give: "<secondary-color>/ultimatestacker give <player> <type> [amount] <gray>- <white>Give spawners to a player."
+  Help Spawn: "<secondary-color>/ultimatestacker spawn <type> [amount] <gray>- <white>Spawn a stacked mob."
+  Help KillAll: "<secondary-color>/ultimatestacker killall <items|entities> <gray>- <white>Remove stacked items/entities."
+  Help Options: "<secondary-color>/ultimatestacker options [stack_instakill|stacking_checks] <gray>- <white>List valid mob config values for this server version."
+  Options Unknown: "<prefix> <primary-color>Unknown option. Usage: <secondary-color><usage>"
+
+GUI:
+  Back Button Name: "<primary-color>Back"
+  Close Button Name: "<primary-color>Close"
+  Spawner:
+    Title: "<gradient:#9200B7:#137FFF>Spawner Upgrades"
+    Stack Amount: "<primary-color>Stack: <secondary-color><amount>"
+    Upgrade Spawn Rate: "<primary-color>Upgrade Spawn Rate"
+    Upgrade Max Entities: "<primary-color>Upgrade Max Entities"
+    Upgrade Spawn Range: "<primary-color>Upgrade Spawn Range"
+    Upgrade Spawn Count: "<primary-color>Upgrade Spawn Count"
+  MobLoot:
+    Title: "<gradient:#9200B7:#137FFF>Mob Loot Editor"
+    Select Mob Type: "<primary-color>Select Mob Type"
+    Add Item: "<primary-color>Click an item in your inventory to add it to loot"
+    Edit Loot: "<primary-color>Edit Loot Entry"
+    Drop Chance: "<primary-color>Drop Chance: <secondary-color><chance>%"
+    Require Player Damage: "<primary-color>Require Player Damage: <secondary-color><enabled>"
+    Require Player Kill: "<primary-color>Require Player Kill: <secondary-color><enabled>"
+    Min Stack Size: "<primary-color>Min Stack Size: <secondary-color><size>"
+    Per Stack Scaling: "<primary-color>Per Stack Scaling: <secondary-color><enabled>"
+
+Items:
+  Stacked Name: "<gradient:#9200B7:#137FFF><amount>x <type></gradient>"
+  Cannot Stack: "<prefix> <primary-color>Cannot stack this item."
+  Inventory Full: "<prefix> <primary-color>Your inventory is full."
+
+Blocks:
+  Hologram Line: "<primary-color>Stack: <secondary-color><amount>"
+  Stack Created: "<prefix> <primary-color>Created stack of <secondary-color><amount> <primary-color>blocks."
+  Stack Broken: "<prefix> <primary-color>Broke stack of <secondary-color><amount> <primary-color>blocks."
+
+Mobs:
+  Stacked: "<primary-color>Stack: <secondary-color><amount>"
+  Stack Merged: "<prefix> <primary-color>Merged <secondary-color><amount> <primary-color>mobs into stack."
+  Max Reached: "<prefix> <primary-color>Max mob stack size reached (<secondary-color><max><primary-color>)."
+  Breed Nearby Limit: "<prefix> <primary-color>Too many <gradient:#9200B7:#137FFF><type></gradient> <primary-color>nearby to breed this stack (<secondary-color><count><primary-color>/<secondary-color><max> <primary-color>within <secondary-color><radius> <primary-color>blocks)."
+  Breed Stack All Cooling: "<prefix> <primary-color>Every mob in this stack is still on breed cooldown. Shortest wait: <secondary-color><seconds>s<primary-color>."
+
+Spawners:
+  Natural No Permission: "<prefix> <primary-color>You don't have permission to break natural spawners."
+  Stacked: "<primary-color>Stack: <secondary-color><amount>"
+  Stack Created: "<prefix> <primary-color>Created spawner stack of <secondary-color><amount><primary-color>."
+  Spawners Merged: "<prefix> <primary-color>Added <secondary-color>x<amount> <primary-color>to spawner stack."
+  Stack Broken: "<prefix> <primary-color>Broke spawner stack of <secondary-color><amount><primary-color>."
+  Upgrade Purchased: "<prefix> <primary-color>Upgrade purchased successfully!"
+  Insufficient Funds: "<prefix> <primary-color>Insufficient funds. Cost: <secondary-color><cost>"
+  Hologram Format: "<gradient:#9200B7:#137FFF><amount>x <type> Spawner</gradient>"
+  Given: "<prefix> <primary-color>Given <secondary-color><amount> <gradient:#9200B7:#137FFF><type></gradient> <primary-color>spawners to <secondary-color><player><primary-color>."
+  Spawned: "<prefix> <primary-color>Spawned a <secondary-color><amount>x <primary-color>stack of <gradient:#9200B7:#137FFF><type></gradient><primary-color>."
+  Item Name: "<gradient:#9200B7:#137FFF><amount>x <type> Spawner</gradient>"
+  Max Reached: "<prefix> <primary-color>Max spawner stack size reached (<secondary-color><max><primary-color>)."
+  Insufficient Eggs: "<prefix> <primary-color>You need <secondary-color><amount> <primary-color>spawn eggs to change this stack."
+  Egg Usage Disabled: "<prefix> <primary-color>Changing spawner types with spawn eggs is disabled."

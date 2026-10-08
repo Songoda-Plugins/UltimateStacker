@@ -1,0 +1,31 @@
+title: "Spawner Upgrades"
+rows: 4
+size: 36
+
+# Fill patterns
+fills:
+  border:
+    material: "BLACK_STAINED_GLASS_PANE"
+    slots: [0,1,2,3,4,5,6,7,8,9,17,18,26,27,35]
+
+# Item positions
+items:
+  stack-amount:
+    slot: 4
+    material: "SPAWNER"
+  
+  upgrade-spawn-rate:
+    slot: 11
+    material: "CLOCK"
+  
+  upgrade-max-entities:
+    slot: 13
+    material: "ZOMBIE_HEAD"
+  
+  upgrade-spawn-range:
+    slot: 15
+    material: "COMPASS"
+  
+  upgrade-spawn-count:
+    slot: 22
+    material: "EGG"
