@@ -1,211 +1,184 @@
 package com.songoda.ultimatestacker.stack.entity.task;
 
-import net.vortexdevelopment.vinject.annotation.Inject;
-import net.vortexdevelopment.vinject.annotation.lifecycle.PostConstruct;
-import com.songoda.core.hooks.internal.ReloadHook;
+import com.songoda.core.compatibility.folia.SchedulerUtils;
 import com.songoda.ultimatestacker.UltimateStacker;
-import com.songoda.ultimatestacker.api.modules.stack.entity.StackedEntityManager;
+import com.songoda.ultimatestacker.api.common.Keys;
+import com.songoda.ultimatestacker.api.modules.stack.entity.StackedEntity;
 import com.songoda.ultimatestacker.config.MobConfig;
 import com.songoda.ultimatestacker.config.SpawnerConfig;
-import com.songoda.ultimatestacker.stack.entity.MobEntityStateCopy;
-import com.songoda.ultimatestacker.stack.entity.StackBreedCooldownRegistry;
-import com.songoda.ultimatestacker.stack.spawner.SpawnerMobEffects;
+import com.songoda.ultimatestacker.stack.entity.death.MobEntityStateCopy;
+import com.songoda.ultimatestacker.stack.entity.merge.MobStackCandidates;
+import com.songoda.ultimatestacker.stack.entity.breed.StackBreedCooldownRegistry;
 import com.songoda.ultimatestacker.stack.entity.StackedEntityImpl;
 import com.songoda.ultimatestacker.stack.entity.StackedEntityManagerImpl;
-import org.bukkit.Bukkit;
-import org.bukkit.World;
-import org.bukkit.entity.*;
+import com.songoda.ultimatestacker.stack.spawner.handler.SpawnerMobEffects;
+import net.vortexdevelopment.vinject.annotation.Inject;
+import net.vortexdevelopment.vinject.annotation.component.Component;
+import org.bukkit.Location;
+import org.bukkit.entity.Ageable;
+import org.bukkit.entity.Animals;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
-import com.songoda.ultimatestacker.api.common.Keys;
 
 import java.math.BigInteger;
-import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Level;
 
-@net.vortexdevelopment.vinject.annotation.component.Component
-public class MobStackTask implements ReloadHook {
+@Component
+public class MobStackTask {
 
     @Inject
     private MobConfig mobConfig;
 
     @Inject
-    private StackedEntityManager stackedEntityManager;
+    private StackedEntityManagerImpl stackedEntityManager;
 
     @Inject
     private SpawnerConfig spawnerConfig;
 
     @Inject
-    private UltimateStacker plugin;
-
-    @Inject
     private StackBreedCooldownRegistry stackBreedCooldownRegistry;
 
-    private BukkitTask task;
-    private String sessionUuid = UUID.randomUUID().toString();
-
-    @PostConstruct
-    public void start() {
-        schedule();
-    }
-
-    @Override
-    public void onReload() {
-        sessionUuid = UUID.randomUUID().toString();
-        if (task != null && !task.isCancelled()) {
-            task.cancel();
+    private static void cleanupExpiredBreedNoMergePdc(LivingEntity entity) {
+        if (!(entity instanceof Animals)) {
+            return;
         }
-        schedule();
-    }
-
-    private void schedule() {
-        if (!mobConfig.isEnabled()) return;
-
-        task = new BukkitRunnable() {
-            @Override
-            public void run() {
-                runStacking();
-            }
-        }.runTaskTimer(plugin, mobConfig.getTaskInterval(), mobConfig.getTaskInterval());
-    }
-
-    public void runStacking() {
-        if (!mobConfig.isEnabled()) return;
-
-        if (mobConfig.isBreedSplitTrackStackCooldowns()) {
-            stackBreedCooldownRegistry.pruneAllUsingLoadedEntities();
+        var pdc = entity.getPersistentDataContainer();
+        if (!pdc.has(Keys.BREED_NO_MERGE_UNTIL, PersistentDataType.LONG)) {
+            return;
         }
-
-        for (World world : Bukkit.getWorlds()) {
-            // Basic optimization: skip disabled worlds if we had that config
-            
-            // Get all living entities
-            for (LivingEntity entity : world.getLivingEntities()) {
-                if (!entity.isValid() || entity.isDead() || entity.getHealth() <= 0) {
-                    continue;
-                }
-                cleanupExpiredBreedNoMergePdc(entity);
-                if (mobConfig.isBabyGrowSplitEnabled()) {
-                    trySplitStackedBabyGrown(entity);
-                }
-
-                if (!isValidCandidate(entity)) continue;
-
-                // Check if already processed in this session
-                String entitySession = entity.getPersistentDataContainer().get(Keys.STACK_SESSION, PersistentDataType.STRING);
-                if (sessionUuid.equals(entitySession)) {
-                    continue;
-                }
-
-                // Find nearby entities
-                double radius = mobConfig.getMergeRadius();
-                Collection<Entity> nearby = entity.getNearbyEntities(radius, radius, radius);
-
-                boolean merged = false;
-                for (Entity target : nearby) {
-                    if (target instanceof LivingEntity && isValidCandidate((LivingEntity) target)) {
-                        if (tryStack(entity, (LivingEntity) target)) {
-                            merged = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (!merged && entity.isValid()) {
-                    // Mark as processed for this session
-                    entity.getPersistentDataContainer().set(Keys.STACK_SESSION, PersistentDataType.STRING, sessionUuid);
-                }
-            }
+        Long until = pdc.get(Keys.BREED_NO_MERGE_UNTIL, PersistentDataType.LONG);
+        if (until != null && entity.getWorld().getFullTime() >= until) {
+            pdc.remove(Keys.BREED_NO_MERGE_UNTIL);
         }
     }
 
-    private boolean isValidCandidate(LivingEntity entity) {
-        if (!entity.isValid() || entity.isDead() || entity.getHealth() <= 0) return false;
-        if (entity instanceof Player || entity instanceof ArmorStand) return false;
-        
-        // Configurable checks
-        if (mobConfig.isStackCustomNamed() && entity.getCustomName() != null && stackedEntityManager.getStackedEntity(entity) == null) {
-            // If stacking custom named enabled, but it is not already a stack, we might need logic.
+    public void processEntities(Collection<? extends LivingEntity> entities) {
+        if (entities.isEmpty()) {
+            return;
         }
-        
-        if (!mobConfig.isStackCustomNamed()) {
-            // Check for player-applied custom name via PDC
-            if (entity.getPersistentDataContainer().has(Keys.CUSTOM_NAMED, PersistentDataType.BYTE)) {
-                return false;
-            }
-            
-            // Also check legacy/standard custom name if no PDC (e.g. named by other plugins or before update)
-            // But only if it's NOT a stacked entity managed by us
-            if (entity.getCustomName() != null && stackedEntityManager.getStackedEntity(entity) == null) {
-                 return false;
+        long startTime = System.nanoTime();
+        Set<UUID> processed = new HashSet<>();
+        for (LivingEntity entity : entities) {
+            try {
+                processEntity(entity, processed);
+            } catch (RuntimeException exception) {
+                UltimateStacker.getInstance().getLogger().log(Level.SEVERE, "Failed to process a mob stack", exception);
             }
         }
+        if (mobConfig.isTaskLogExecutionTime()) {
+            long durationNanos = System.nanoTime() - startTime;
+            double durationMs = durationNanos / 1_000_000.0;
+            LivingEntity firstEntity = entities.iterator().next();
+            String worldName = firstEntity.getWorld().getName();
+            System.out.printf(Locale.ROOT, "[UltimateStacker] Mob stacking task completed for world '%s' in %.2f ms (%d entities scanned, interval %d ticks, first entity %s)%n",
+                    worldName, durationMs, entities.size(), mobConfig.getTaskInterval(), firstEntity.getUniqueId());
+        }
+    }
 
-        if (mobConfig.isStackOnSurfaceOnly() && !canFly(entity) && !entity.isOnGround()) {
-             // Basic surface check (not robust for swimming etc but matches request spirit)
-             return false;
+    public void processEntity(LivingEntity entity) {
+        processEntity(entity, new HashSet<>());
+    }
+
+    private void processEntity(LivingEntity entity, Set<UUID> processed) {
+        if (!SchedulerUtils.isOwnedByCurrentRegion(entity) || !mobConfig.isEnabled()
+                || !entity.isValid() || entity.isDead() || entity.getHealth() <= 0
+                || !processed.add(entity.getUniqueId())) {
+            return;
+        }
+        if (mobConfig.isBreedSplitTrackStackCooldowns() && entity instanceof Animals) {
+            stackBreedCooldownRegistry.prune(entity.getUniqueId(), entity.getWorld().getFullTime());
+        }
+        cleanupExpiredBreedNoMergePdc(entity);
+        if (mobConfig.isBabyGrowSplitEnabled()) {
+            trySplitStackedBabyGrown(entity);
+        }
+        if (!stackedEntityManager.canStack(entity)) {
+            return;
+        }
+        BigInteger maximum = stackedEntityManager.getMaximumStackSize(entity.getType());
+        BigInteger initialAmount = amountOf(entity);
+        if (initialAmount.compareTo(maximum) >= 0) {
+            if (initialAmount.compareTo(maximum) > 0) {
+                splitOverstack(entity, maximum);
+            }
+            return;
         }
 
+        List<LivingEntity> candidates = new ArrayList<>();
+        candidates.add(entity);
+        BigInteger total = initialAmount;
+        boolean existingStack = total.compareTo(BigInteger.ONE) > 0;
+        LivingEntity survivor = entity;
+        for (Entity nearby : MobStackCandidates.around(entity, mobConfig)) {
+            if (!(nearby instanceof LivingEntity candidate)
+                    || candidate == entity
+                    || !SchedulerUtils.isOwnedByCurrentRegion(candidate)
+                    || processed.contains(candidate.getUniqueId())
+                    || !candidate.isValid() || candidate.isDead() || candidate.getHealth() <= 0
+                    || candidate.getType() != entity.getType()
+                    || !stackedEntityManager.canStack(candidate)
+                    || !stackedEntityManager.isSimilar(entity, candidate)) {
+                continue;
+            }
+            BigInteger amount = amountOf(candidate);
+            if (amount.compareTo(maximum) >= 0) {
+                continue;
+            }
+            candidates.add(candidate);
+            total = total.add(amount);
+            existingStack |= amount.compareTo(BigInteger.ONE) > 0;
+            survivor = stackedEntityManager.selectSurvivor(survivor, candidate);
+            if (total.compareTo(maximum) >= 0) {
+                break;
+            }
+        }
+        if (candidates.size() <= 1) {
+            return;
+        }
+        if (!existingStack && total.compareTo(BigInteger.valueOf(Math.max(2, mobConfig.getMinimumStackAmount()))) < 0) {
+            return;
+        }
+
+        stackedEntityManager.mergeCandidates(survivor, candidates);
+        for (LivingEntity candidate : candidates) {
+            processed.add(candidate.getUniqueId());
+        }
+        if (survivor.isValid()) {
+            processed.add(survivor.getUniqueId());
+        }
+    }
+
+    private BigInteger amountOf(LivingEntity entity) {
+        String amountStr = entity.getPersistentDataContainer().get(Keys.STACK_AMOUNT, PersistentDataType.STRING);
+        if (amountStr == null) {
+            return BigInteger.ONE;
+        }
+        try {
+            return new BigInteger(amountStr);
+        } catch (NumberFormatException e) {
+            return BigInteger.ONE;
+        }
+    }
+
+    private boolean splitOverstack(LivingEntity entity, BigInteger maximum) {
+        StackedEntity stack = stackedEntityManager.getStackedEntity(entity);
+        if (stack == null || stack.getAmount().compareTo(maximum) <= 0) {
+            return false;
+        }
+        // Bound entity creation per visit for arbitrary-precision amounts; never discard the remainder.
+        for (int splits = 0; splits < 16 && stack.getAmount().compareTo(maximum) > 0; splits++) {
+            BigInteger amount = stack.getAmount().subtract(maximum).min(maximum);
+            stackedEntityManager.takeAndSpawn(stack, amount, MobStackCandidates.splitLocationWithinEntityChunk(entity));
+        }
         return true;
-    }
-
-    private boolean tryStack(LivingEntity source, LivingEntity target) {
-        if (source.getUniqueId().equals(target.getUniqueId())) return false;
-        if (source.getType() != target.getType()) return false;
-        
-        // Check similarity (Traits)
-        if (!stackedEntityManager.areSimilar(source, target)) return false;
-
-        LivingEntity survivor = target;
-        LivingEntity consumed = source;
-
-        // Priority checks (fly down)
-        if (canFly(source) && mobConfig.isStackFlyingDownwards()) {
-            if (source.getLocation().getY() < target.getLocation().getY()) {
-                 survivor = source;
-                 consumed = target;
-            } else if (source.getLocation().getY() > target.getLocation().getY()) {
-                 survivor = target;
-                 consumed = source;
-            } else {
-                // Same height, use merge method
-                MobConfig.MergeMethod method = mobConfig.getMergeMethod();
-                if (method == MobConfig.MergeMethod.OLDEST) {
-                    if (source.getTicksLived() > target.getTicksLived()) {
-                        survivor = source;
-                        consumed = target;
-                    }
-                } else if (method == MobConfig.MergeMethod.YOUNGEST) {
-                    if (source.getTicksLived() < target.getTicksLived()) {
-                        survivor = source;
-                        consumed = target;
-                    }
-                }
-            }
-        } else {
-            MobConfig.MergeMethod method = mobConfig.getMergeMethod();
-            if (method == MobConfig.MergeMethod.OLDEST) {
-                if (source.getTicksLived() > target.getTicksLived()) {
-                    survivor = source;
-                    consumed = target;
-                }
-            } else if (method == MobConfig.MergeMethod.YOUNGEST) {
-                if (source.getTicksLived() < target.getTicksLived()) {
-                    survivor = source;
-                    consumed = target;
-                }
-            }
-        }
-
-        // Perform merge
-        return stackedEntityManager.mergeStack(survivor, consumed);
-    }
-
-
-    private boolean canFly(LivingEntity entity) {
-        EntityType type = entity.getType();
-        return type == EntityType.GHAST || type == EntityType.BLAZE || type == EntityType.PHANTOM || type == EntityType.BAT || type == EntityType.BEE || type == EntityType.PARROT;
     }
 
     /**
@@ -213,21 +186,10 @@ public class MobStackTask implements ReloadHook {
      * and keep the rest as a baby stack. {@link Keys#STACK_BABY_MARKER} distinguishes this from normal adult stacks.
      */
     private void trySplitStackedBabyGrown(LivingEntity entity) {
-        var pdc = entity.getPersistentDataContainer();
-        StackedEntityImpl stack = (StackedEntityImpl) stackedEntityManager.getStackedEntity(entity);
-
         if (!(entity instanceof Ageable ageable)) {
-            pdc.remove(Keys.STACK_BABY_MARKER);
-            pdc.remove(Keys.LAST_STACKED_BABY_AGE);
             return;
         }
-
-        if (stack == null || stack.getAmount().compareTo(BigInteger.ONE) <= 0) {
-            pdc.remove(Keys.STACK_BABY_MARKER);
-            pdc.remove(Keys.LAST_STACKED_BABY_AGE);
-            return;
-        }
-
+        var pdc = entity.getPersistentDataContainer();
         if (!ageable.isAdult()) {
             pdc.set(Keys.STACK_BABY_MARKER, PersistentDataType.BYTE, (byte) 1);
             pdc.set(Keys.LAST_STACKED_BABY_AGE, PersistentDataType.INTEGER, ageable.getAge());
@@ -235,6 +197,15 @@ public class MobStackTask implements ReloadHook {
         }
 
         if (!pdc.has(Keys.STACK_BABY_MARKER, PersistentDataType.BYTE)) {
+            if (pdc.has(Keys.LAST_STACKED_BABY_AGE, PersistentDataType.INTEGER)) {
+                pdc.remove(Keys.LAST_STACKED_BABY_AGE);
+            }
+            return;
+        }
+
+        StackedEntityImpl stack = (StackedEntityImpl) stackedEntityManager.getStackedEntity(entity);
+        if (stack == null || stack.getAmount().compareTo(BigInteger.ONE) <= 0) {
+            pdc.remove(Keys.STACK_BABY_MARKER);
             pdc.remove(Keys.LAST_STACKED_BABY_AGE);
             return;
         }
@@ -246,34 +217,59 @@ public class MobStackTask implements ReloadHook {
             babyAge = -1;
         }
 
-        pdc.remove(Keys.STACK_BABY_MARKER);
-        pdc.remove(Keys.LAST_STACKED_BABY_AGE);
-
-        stack.removeAmount(n.subtract(BigInteger.ONE));
-
-        var rng = ThreadLocalRandom.current();
-        org.bukkit.Location loc = entity.getLocation().clone().add(rng.nextDouble(-0.35, 0.35), 0.02, rng.nextDouble(-0.35, 0.35));
-        LivingEntity baby;
+        Byte babyMarker = pdc.get(Keys.STACK_BABY_MARKER, PersistentDataType.BYTE);
+        Location loc = MobStackCandidates.splitLocationWithinEntityChunk(entity);
+        LivingEntity baby = null;
+        boolean wasSkippingStacking = Boolean.TRUE.equals(StackedEntityManagerImpl.SKIP_STACKING_ON_SPAWN.get());
         try {
+            pdc.remove(Keys.STACK_BABY_MARKER);
+            pdc.remove(Keys.LAST_STACKED_BABY_AGE);
+            stack.removeAmount(n.subtract(BigInteger.ONE));
+
             StackedEntityManagerImpl.SKIP_STACKING_ON_SPAWN.set(true);
             baby = (LivingEntity) entity.getWorld().spawnEntity(loc, entity.getType());
+            if (!baby.isValid()) {
+                throw new IllegalStateException("Failed to spawn the split baby entity");
+            }
+
+            MobEntityStateCopy.copyPersistentData(entity, baby);
+            MobEntityStateCopy.copyEntityAttributes(entity, baby);
+            SpawnerMobEffects.applyIfSpawnerMob(baby, spawnerConfig);
+            if (baby instanceof Ageable babyAg) {
+                babyAg.setAge(babyAge);
+                babyAg.setAgeLock(ageable.getAgeLock());
+            }
+
+            baby.getPersistentDataContainer().remove(Keys.STACK_SESSION);
+            BigInteger babyStackAmount = n.subtract(BigInteger.ONE);
+            stackedEntityManager.createStack(baby, babyStackAmount);
+        } catch (RuntimeException | Error exception) {
+            if (baby != null) {
+                try {
+                    baby.remove();
+                } catch (RuntimeException cleanupException) {
+                    exception.addSuppressed(cleanupException);
+                }
+            }
+            try {
+                stack.setAmount(n);
+            } catch (RuntimeException rollbackException) {
+                exception.addSuppressed(rollbackException);
+            }
+            if (babyMarker != null) {
+                pdc.set(Keys.STACK_BABY_MARKER, PersistentDataType.BYTE, babyMarker);
+            }
+            if (lastAge != null) {
+                pdc.set(Keys.LAST_STACKED_BABY_AGE, PersistentDataType.INTEGER, lastAge);
+            }
+            throw exception;
         } finally {
-            StackedEntityManagerImpl.SKIP_STACKING_ON_SPAWN.set(false);
+            StackedEntityManagerImpl.SKIP_STACKING_ON_SPAWN.set(wasSkippingStacking);
         }
-
-        MobEntityStateCopy.copyPersistentData(entity, baby);
-        MobEntityStateCopy.copyEntityAttributes(entity, baby);
-        SpawnerMobEffects.applyIfSpawnerMob(baby, spawnerConfig);
-        if (baby instanceof Ageable babyAg) {
-            babyAg.setAge(babyAge);
-            babyAg.setAgeLock(ageable.getAgeLock());
-        }
-
-        baby.getPersistentDataContainer().remove(Keys.STACK_SESSION);
-        entity.getPersistentDataContainer().remove(Keys.STACK_SESSION);
 
         BigInteger babyStackAmount = n.subtract(BigInteger.ONE);
-        stackedEntityManager.createStack(baby, babyStackAmount);
+        entity.getPersistentDataContainer().remove(Keys.LAST_STACKED_BABY_AGE);
+        entity.getPersistentDataContainer().remove(Keys.STACK_SESSION);
         stackedEntityManager.updateName(stackedEntityManager.getStackedEntity(baby));
         stackedEntityManager.updateName(stackedEntityManager.getStackedEntity(entity));
 
@@ -287,14 +283,4 @@ public class MobStackTask implements ReloadHook {
         }
     }
 
-    private static void cleanupExpiredBreedNoMergePdc(LivingEntity entity) {
-        var pdc = entity.getPersistentDataContainer();
-        if (!pdc.has(Keys.BREED_NO_MERGE_UNTIL, PersistentDataType.LONG)) {
-            return;
-        }
-        Long until = pdc.get(Keys.BREED_NO_MERGE_UNTIL, PersistentDataType.LONG);
-        if (until != null && entity.getWorld().getFullTime() >= until) {
-            pdc.remove(Keys.BREED_NO_MERGE_UNTIL);
-        }
-    }
 }

@@ -5,7 +5,7 @@ marketplace:
 
 modrinth:
   projectId: vnU8IW9I
-  loaders: [paper, spigot, purpur]
+  loaders: [ paper, purpur ]
   channel: release
 
 hangar:

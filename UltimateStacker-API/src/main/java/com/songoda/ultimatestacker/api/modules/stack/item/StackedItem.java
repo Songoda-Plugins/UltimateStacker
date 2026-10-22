@@ -5,6 +5,15 @@ import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigInteger;
+
+/**
+ * Represents a dropped item entity whose amount is tracked independently of Bukkit's item amount.
+ * <p>
+ * On Folia, this is a region-affine view of a live item entity. Methods that access the item or persist stack changes
+ * must be called from that item's owning region. Do not retain the returned Bukkit entity and access it from another
+ * region or the global scheduler.
+ */
 public interface StackedItem extends Stackable {
 
     /**
@@ -19,7 +28,7 @@ public interface StackedItem extends Stackable {
      *
      * @return The maximum stack size.
      */
-    int getMaxStackSize();
+    @NotNull BigInteger getMaxStackSize();
 
     /**
      * Gets a cloned ItemStack representation of the stacked item with one amount.

@@ -2,8 +2,9 @@ package com.songoda.ultimatestacker.loot;
 
 import lombok.Getter;
 import org.bukkit.entity.EntityType;
-import java.util.function.Predicate;
+
 import java.util.Set;
+import java.util.function.Predicate;
 
 @Getter
 public enum DropCondition {
@@ -49,8 +50,12 @@ public enum DropCondition {
     }
 
     public boolean isRelevant(EntityType type, java.util.List<String> currentConditions) {
-        if (currentConditions != null && currentConditions.stream().anyMatch(c -> c.startsWith(this.name()))) return true;
-        if (type == null) return true;
+        if (currentConditions != null && currentConditions.stream().anyMatch(c -> c != null && c.startsWith(this.name()))) {
+            return true;
+        }
+        if (type == null) {
+            return true;
+        }
         return relevancePredicate.test(type);
     }
 }

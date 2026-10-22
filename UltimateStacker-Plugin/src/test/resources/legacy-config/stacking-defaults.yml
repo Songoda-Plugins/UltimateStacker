@@ -1,0 +1,10 @@
+# Stacking defaults from UltimateStackerLegacy/settings/Settings.java.
+Main:
+  Stack Search Tick Speed: 5
+Entities:
+  Enabled: true
+  Max Stack Size: 15
+  Min Stack Amount: 5
+  Search Radius: 5
+  Stack Whole Chunk: false
+  Stack Whole Chunk Radius: 1

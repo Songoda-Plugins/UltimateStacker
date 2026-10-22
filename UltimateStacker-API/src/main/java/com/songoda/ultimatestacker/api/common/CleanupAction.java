@@ -1,5 +1,8 @@
 package com.songoda.ultimatestacker.api.common;
 
+/**
+ * Defines how invalid persisted records are handled while loading runtime caches.
+ */
 public enum CleanupAction {
     /**
      * Skip adding the invalid entry to the runtime cache.

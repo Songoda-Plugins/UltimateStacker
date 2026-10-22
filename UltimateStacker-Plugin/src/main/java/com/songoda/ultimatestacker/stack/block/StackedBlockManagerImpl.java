@@ -1,30 +1,49 @@
 package com.songoda.ultimatestacker.stack.block;
 
-import net.vortexdevelopment.vinject.annotation.component.Component;
-import net.vortexdevelopment.vinject.annotation.lifecycle.PostConstruct;
-import com.songoda.core.text.MiniMessagePlaceholder;
+import com.songoda.core.SongodaPlugin;
+import com.songoda.core.compatibility.folia.SchedulerUtils;
+import com.songoda.core.hooks.plugin.HookManager;
 import com.songoda.core.text.hologram.Hologram;
 import com.songoda.core.text.hologram.HologramManager;
-import com.songoda.core.text.lang.Lang;
+import com.songoda.ultimatestacker.api.common.CleanupAction;
+import com.songoda.ultimatestacker.api.event.block.BlockStackEvent;
 import com.songoda.ultimatestacker.api.modules.stack.block.StackedBlock;
 import com.songoda.ultimatestacker.api.modules.stack.block.StackedBlockManager;
-import com.songoda.ultimatestacker.api.event.block.BlockStackEvent;
 import com.songoda.ultimatestacker.config.BlockConfig;
+import com.songoda.ultimatestacker.database.entity.BlockStackData;
+import com.songoda.ultimatestacker.database.repository.StackedBlockRepository;
+import com.songoda.ultimatestacker.stack.ValidatedStackLocation;
 import net.vortexdevelopment.vinject.annotation.Inject;
-import com.songoda.ultimatestacker.repository.StackedBlockRepository;
+import net.vortexdevelopment.vinject.annotation.component.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
-import java.util.HashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 @Component
 public class StackedBlockManagerImpl implements StackedBlockManager {
+
+    private final Map<Location, StackedBlockImpl> stackedBlocks = new ConcurrentHashMap<>();
+    private final Map<ChunkKey, Set<Location>> blocksByChunk = new ConcurrentHashMap<>();
 
     @Inject
     private BlockConfig blockConfig;
@@ -32,250 +51,401 @@ public class StackedBlockManagerImpl implements StackedBlockManager {
     @Inject
     private StackedBlockRepository blockRepository;
 
-    private final Map<Location, StackedBlockImpl> stackedBlocks = new HashMap<>();
+    private Location normalizeLocation(Location location) {
+        return new Location(location.getWorld(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
 
-    @PostConstruct
-    private void init() {
-        // Load existing stacked blocks from repository
-        com.songoda.ultimatestacker.api.common.CleanupAction action = blockConfig.getCleanupAction();
-
-        for (StackedBlockImpl stackedBlock : blockRepository.findAll()) {
-            if (stackedBlock.getLocation() != null) {
-                Block block = stackedBlock.getLocation().getBlock();
-                boolean isValid = block.getType().name().equals(stackedBlock.getMaterial());
-
-                if (!isValid) {
-                    handleInvalidBlock(stackedBlock, action);
-                    continue;
-                }
-
-                stackedBlocks.put(stackedBlock.getLocation(), stackedBlock);
-
-                // Create hologram if enabled
-                if (blockConfig.isHologramEnabled()) {
-                    createHologram(stackedBlock);
-                }
+    public void loadLoadedWorlds() {
+        if (Bukkit.getWorlds() != null) {
+            for (World world : Bukkit.getWorlds()) {
+                loadWorld(world);
             }
         }
     }
 
-    private void handleInvalidBlock(StackedBlockImpl stackedBlock, com.songoda.ultimatestacker.api.common.CleanupAction action) {
-        String locStr = stackedBlock.getLocation().getWorld().getName() + ", " + stackedBlock.getLocation().getBlockX() + ", " + stackedBlock.getLocation().getBlockY() + ", " + stackedBlock.getLocation().getBlockZ();
+    public void loadCache() {
+        loadLoadedWorlds();
+    }
+
+    public void loadWorld(World world) {
+        CleanupAction action = blockConfig.getCleanupAction();
+        for (BlockStackData data : blockRepository.loadByWorldName(world.getName())) {
+            String material = data.getMaterial();
+            if (material == null || material.isBlank()) {
+                handleInvalidRecord(data, action, "material is missing");
+                continue;
+            }
+
+            Location location;
+            try {
+                location = new ValidatedStackLocation(data.getLocation()).toLocation();
+            } catch (IllegalArgumentException exception) {
+                handleInvalidRecord(data, action, exception.getMessage());
+                continue;
+            }
+
+            StackedBlockImpl stackedBlock = new StackedBlockImpl(data);
+            registerStack(location, stackedBlock);
+            if (blockConfig.isHologramEnabled()) {
+                Location key = normalizeLocation(location);
+                SchedulerUtils.runLocationTask(SongodaPlugin.getInstance(), location, () -> {
+                    if (stackedBlocks.get(key) == stackedBlock && blockConfig.isHologramEnabled()) {
+                        createHologram(stackedBlock);
+                    }
+                });
+            }
+        }
+    }
+
+    @EventHandler
+    public void onWorldLoad(WorldLoadEvent event) {
+        loadWorld(event.getWorld());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldUnload(WorldUnloadEvent event) {
+        if (!event.isCancelled()) {
+            unloadWorld(event.getWorld());
+        }
+    }
+
+    public void unloadWorld(World world) {
+        stackedBlocks.keySet().removeIf(loc -> {
+            if (loc.getWorld() != null && loc.getWorld().equals(world)) {
+                ChunkKey chunkKey = ChunkKey.of(loc);
+                Set<Location> set = blocksByChunk.get(chunkKey);
+                if (set != null) {
+                    set.remove(loc);
+                    if (set.isEmpty()) {
+                        blocksByChunk.remove(chunkKey, set);
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void handleInvalidRecord(BlockStackData data, CleanupAction action, String reason) {
+        String description = "stacked_blocks record ID " + data.getId() + ": " + reason;
+        if (action == CleanupAction.WARN) {
+            SongodaPlugin.getInstance().getLogger().warning("Skipping invalid " + description + ". Database record retained.");
+        } else if (action == CleanupAction.REMOVE) {
+            try {
+                blockRepository.delete(data);
+                SongodaPlugin.getInstance().getLogger().info("Removed invalid " + description + ".");
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to remove invalid " + description + ". Record skipped and retained in the database.", exception);
+            }
+        }
+    }
+
+    private void registerStack(Location location, StackedBlockImpl stackedBlock) {
+        Location key = normalizeLocation(location);
+        stackedBlocks.put(key, stackedBlock);
+        ChunkKey chunkKey = ChunkKey.of(key);
+        blocksByChunk.computeIfAbsent(chunkKey, ignored -> ConcurrentHashMap.newKeySet()).add(key);
+    }
+
+    private boolean removeStackFromCache(Location location, StackedBlockImpl stackedBlock) {
+        Location key = normalizeLocation(location);
+        if (!stackedBlocks.remove(key, stackedBlock)) {
+            return false;
+        }
+        ChunkKey chunkKey = ChunkKey.of(key);
+        Set<Location> chunkSet = blocksByChunk.get(chunkKey);
+        if (chunkSet != null) {
+            chunkSet.remove(key);
+            if (chunkSet.isEmpty()) {
+                blocksByChunk.remove(chunkKey, chunkSet);
+            }
+        }
+        return true;
+    }
+
+    private void handleInvalidBlock(StackedBlockImpl stackedBlock, CleanupAction action) {
+        String locStr = stackedBlock.getLocation().getWorld().getName() + ", "
+                + stackedBlock.getLocation().getBlockX() + ", "
+                + stackedBlock.getLocation().getBlockY() + ", "
+                + stackedBlock.getLocation().getBlockZ();
         String typeInfo = stackedBlock.getMaterial();
 
         switch (action) {
-            case WARN:
-                org.bukkit.Bukkit.getLogger().warning("[UltimateStacker] Invalid stacked block found at " + locStr + " (Type: " + typeInfo + ", Amount: " + stackedBlock.getAmount() + "). Skipping...");
-                break;
-            case REMOVE:
-                org.bukkit.Bukkit.getLogger().info("[UltimateStacker] Removing invalid stacked block from database: " + locStr + " (Type: " + typeInfo + ", Amount: " + stackedBlock.getAmount() + ")");
-                blockRepository.delete(stackedBlock);
-                break;
-            case SKIP:
-            default:
-                // Do nothing, just don't add to cache
-                break;
+            case WARN -> SongodaPlugin.getInstance().getLogger().warning(
+                    "[UltimateStacker] Invalid stacked block found at " + locStr
+                            + " (Type: " + typeInfo + ", Amount: " + stackedBlock.getAmount() + "). Skipping...");
+            case REMOVE -> {
+                SongodaPlugin.getInstance().getLogger().info(
+                        "[UltimateStacker] Removing invalid stacked block from database: " + locStr
+                                + " (Type: " + typeInfo + ", Amount: " + stackedBlock.getAmount() + ")");
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        blockRepository.delete(stackedBlock.getData());
+                    } catch (RuntimeException exception) {
+                        SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                                "Failed to remove invalid stacked block at " + locStr + ".", exception);
+                    }
+                });
+            }
+            default -> {
+            }
         }
-    }
-
-    public boolean canStack(Material material) {
-        if (!blockConfig.isEnabled()) {
-            return false;
-        }
-
-        if (blockConfig.getAllowedBlocks().isEmpty()) {
-            return true;
-        }
-
-        return blockConfig.getAllowedBlocks().contains(material.name());
-    }
-
-    public StackedBlockImpl getStackedBlock(Location location) {
-        return stackedBlocks.get(location);
     }
 
     @Override
-    public java.util.Collection<StackedBlock> getStackedBlocksInChunk(
-            String worldName,
-            int chunkX,
-            int chunkZ
-    ) {
-        return List.copyOf(stackedBlocks.values().stream()
-                .filter(stack -> stack.getLocation() != null
-                        && stack.getLocation().getWorld() != null
-                        && stack.getLocation().getWorld().getName().equals(worldName)
-                        && Math.floorDiv(stack.getLocation().getBlockX(), 16) == chunkX
-                        && Math.floorDiv(stack.getLocation().getBlockZ(), 16) == chunkZ)
-                .toList());
+    public boolean canStack(@NotNull Material material) {
+        return canStack(material.name());
     }
 
-    public StackedBlockImpl createStack(Location location, Material material, BigInteger amount) {
-        StackedBlockImpl stackedBlock = new StackedBlockImpl(location, material, amount);
-        if (!fireStackEvent(stackedBlock)) {
+    @Override
+    public boolean canStack(@NotNull String material) {
+        if (!blockConfig.isEnabled()) {
+            return false;
+        }
+        if (blockConfig.getAllowedBlocks() == null || blockConfig.getAllowedBlocks().isEmpty()) {
+            return true;
+        }
+        return blockConfig.getAllowedBlocks().stream().anyMatch(allowed -> allowed.equalsIgnoreCase(material));
+    }
+
+    @Override
+    public boolean canStack(Block block, ItemStack itemStack) {
+        if (block == null || !SchedulerUtils.isOwnedByCurrentRegion(block) || itemStack == null || itemStack.getType().isAir()) {
+            return false;
+        }
+        String blockIdentity = getBlockIdentity(block);
+        return blockIdentity.equals(getItemIdentity(itemStack)) && canStack(blockIdentity);
+    }
+
+    @Override
+    public @Nullable StackedBlockImpl getStackedBlock(@NotNull Location location) {
+        if (location == null || !SchedulerUtils.isOwnedByCurrentRegion(location)) {
             return null;
         }
-        blockRepository.save(stackedBlock);
-        stackedBlocks.put(location, stackedBlock);
+        Location key = normalizeLocation(location);
+        StackedBlockImpl stackedBlock = stackedBlocks.get(key);
+        if (stackedBlock == null) {
+            return null;
+        }
 
-        // Create hologram
-        if (blockConfig.isHologramEnabled()) {
-            createHologram(stackedBlock);
+        if (location.getWorld() != null && location.getWorld().isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4)) {
+            Block block = location.getBlock();
+            if (!Objects.equals(stackedBlock.getMaterial(), getBlockIdentity(block))) {
+                handleInvalidBlock(stackedBlock, blockConfig.getCleanupAction());
+                removeStackFromCache(key, stackedBlock);
+                if (blockConfig.isHologramEnabled() && stackedBlock.getHologram() != null) {
+                    try {
+                        HologramManager.removeHologram(stackedBlock.getHologram());
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+                return null;
+            }
         }
 
         return stackedBlock;
     }
 
-    public void removeStack(Location location) {
-        StackedBlockImpl stackedBlock = stackedBlocks.remove(location);
-        if (stackedBlock != null) {
-            if (!fireStackEvent(stackedBlock)) {
-                stackedBlocks.put(location, stackedBlock);
-                return;
-            }
-            // Remove hologram if enabled
-            if (blockConfig.isHologramEnabled() && stackedBlock.getHologram() != null) {
-                HologramManager.removeHologram(stackedBlock.getHologram());
-            }
-            // Delete from repository
-            blockRepository.delete(stackedBlock);
+    @Override
+    public @NotNull Collection<StackedBlock> getStackedBlocksInChunk(@NotNull String worldName, int chunkX, int chunkZ) {
+        Set<Location> locations = blocksByChunk.get(new ChunkKey(worldName, chunkX, chunkZ));
+        if (locations == null || locations.isEmpty()) {
+            return List.of();
         }
+        return locations.stream()
+                .map(stackedBlocks::get)
+                .filter(Objects::nonNull)
+                .<StackedBlock>map(StackedBlockSnapshot::new)
+                .toList();
     }
 
-    private void mergeStack(Location location, Material material, BigInteger amount) {
-        StackedBlockImpl stackedBlock = getStackedBlock(location);
-        if (stackedBlock != null) {
-            if (!fireStackEvent(stackedBlock)) {
-                return;
-            }
-            stackedBlock.addAmount(amount);
-            saveAndUpdateHologram(stackedBlock);
+    public StackedBlockImpl createStack(Location location, Material material, BigInteger amount) {
+        return createStack(location, material.name(), amount);
+    }
+
+    public StackedBlockImpl createStack(Location location, String material, BigInteger amount) {
+        if (location == null || !SchedulerUtils.isOwnedByCurrentRegion(location) || location.getWorld() == null) {
+            return null;
         }
+        location = new ValidatedStackLocation(location).toLocation();
+        StackedBlockImpl stackedBlock = new StackedBlockImpl(location, material, amount);
+        if (!fireStackEvent(stackedBlock)) {
+            return null;
+        }
+        try {
+            blockRepository.saveAsync(stackedBlock.getData());
+        } catch (RuntimeException exception) {
+            SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                    "Failed to create stacked block at " + location + ".", exception);
+            return null;
+        }
+        registerStack(location, stackedBlock);
+
+        if (blockConfig.isHologramEnabled()) {
+            try {
+                createHologram(stackedBlock);
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.WARNING,
+                        "Failed to create hologram for stacked block at " + location + ".", exception);
+            }
+        }
+
+        return stackedBlock;
+    }
+
+    public boolean removeStack(Location location) {
+        if (location == null || !SchedulerUtils.isOwnedByCurrentRegion(location)) {
+            return false;
+        }
+        Location key = normalizeLocation(location);
+        StackedBlockImpl stackedBlock = stackedBlocks.get(key);
+        if (stackedBlock == null) {
+            return true;
+        }
+        if (!fireStackEvent(stackedBlock)) {
+            return false;
+        }
+        removeStackFromCache(key, stackedBlock);
+        CompletableFuture.runAsync(() -> {
+            try {
+                blockRepository.delete(stackedBlock.getData());
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to delete stacked block at " + key + ".", exception);
+            }
+        });
+
+        if (blockConfig.isHologramEnabled() && stackedBlock.getHologram() != null) {
+            try {
+                HologramManager.removeHologram(stackedBlock.getHologram());
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.WARNING,
+                        "Failed to remove hologram for stacked block at " + key + ".", exception);
+            }
+        }
+        return true;
+    }
+
+    public boolean restoreStack(StackedBlockImpl stackedBlock) {
+        if (stackedBlock == null) {
+            return false;
+        }
+        Location location = normalizeLocation(stackedBlock.getLocation());
+        if (!SchedulerUtils.isOwnedByCurrentRegion(location) || location.getWorld() == null || stackedBlocks.containsKey(location)) {
+            return false;
+        }
+        Block block = location.getBlock();
+        if (!Objects.equals(stackedBlock.getMaterial(), getBlockIdentity(block))) {
+            return false;
+        }
+        try {
+            blockRepository.saveAsync(stackedBlock.getData());
+        } catch (RuntimeException exception) {
+            SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                    "Failed to restore stacked block at " + location + " after a cancelled break.", exception);
+            return false;
+        }
+        registerStack(location, stackedBlock);
+        if (blockConfig.isHologramEnabled()) {
+            try {
+                createHologram(stackedBlock);
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.WARNING,
+                        "Failed to restore hologram for stacked block at " + location + ".", exception);
+            }
+        }
+        return true;
+    }
+
+    boolean mergeStack(Location location, String material, BigInteger amount) {
+        if (location == null || !SchedulerUtils.isOwnedByCurrentRegion(location)) {
+            return false;
+        }
+        StackedBlockImpl stackedBlock = getStackedBlock(location);
+        if (stackedBlock != null && stackedBlock.getMaterial().equals(material)) {
+            if (!fireStackEvent(stackedBlock)) {
+                return false;
+            }
+            BigInteger previousAmount = stackedBlock.getAmount();
+            stackedBlock.addAmount(amount);
+            if (saveAndUpdateHologram(stackedBlock)) {
+                return true;
+            }
+            stackedBlock.setAmount(previousAmount);
+            return false;
+        }
+        return false;
     }
 
     private boolean fireStackEvent(StackedBlockImpl stackedBlock) {
         BlockStackEvent event = new BlockStackEvent(stackedBlock);
-        org.bukkit.Bukkit.getPluginManager().callEvent(event);
+        Bukkit.getPluginManager().callEvent(event);
         return !event.isCancelled();
     }
 
-    void saveAndUpdateHologram(StackedBlockImpl stackedBlock) {
-        blockRepository.save(stackedBlock);
-
-        // Update hologram if enabled
-        if (blockConfig.isHologramEnabled()) {
-            updateHologram(stackedBlock);
+    boolean saveAndUpdateHologram(StackedBlockImpl stackedBlock) {
+        if (!SchedulerUtils.isOwnedByCurrentRegion(stackedBlock.getLocation())) {
+            return false;
         }
+        try {
+            blockRepository.saveAsync(stackedBlock.getData());
+        } catch (RuntimeException exception) {
+            SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                    "Failed to save stacked block at " + stackedBlock.getLocation() + ".", exception);
+            return false;
+        }
+
+        if (blockConfig.isHologramEnabled()) {
+            try {
+                updateHologram(stackedBlock);
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.WARNING,
+                        "Failed to update hologram for stacked block at " + stackedBlock.getLocation() + ".", exception);
+            }
+        }
+        return true;
     }
 
-    public void handleRightClickStack(Player player, Block block, ItemStack itemInHand) {
+    public boolean handleRightClickStack(Player player, Block block, ItemStack itemInHand) {
+        return StackedBlockInteractHandler.handleRightClickStack(player, block, itemInHand, this, blockConfig);
+    }
 
-        Material blockMaterial = block.getType();
+    public String getBlockIdentity(Block block) {
+        SchedulerUtils.requireOwnedByCurrentRegion(block, "Stacked block access");
+        String customBlockId = HookManager.getCustomBlockId(block);
+        return customBlockId == null ? block.getType().name() : customBlockId;
+    }
 
-        if (itemInHand == null || itemInHand.getType() != blockMaterial) {
+    private String getItemIdentity(ItemStack itemStack) {
+        String customBlockId = HookManager.getCustomBlockId(itemStack);
+        return customBlockId == null ? itemStack.getType().name() : customBlockId;
+    }
+
+    public ItemStack createItemStack(String material, int amount) {
+        Material vanillaMaterial = Material.matchMaterial(material);
+        if (vanillaMaterial != null) {
+            return new ItemStack(vanillaMaterial, amount);
+        }
+        return HookManager.createCustomBlockItemStack(material, amount);
+    }
+
+    public void giveOrDrop(Player player, Block block, ItemStack item) {
+        if (!SchedulerUtils.isOwnedByCurrentRegion(player) || !SchedulerUtils.isOwnedByCurrentRegion(block)) {
+            return;
+        }
+        if (!blockConfig.isDropDirectlyToPlayer()) {
+            block.getWorld().dropItemNaturally(block.getLocation(), item);
             return;
         }
 
-        if (!canStack(blockMaterial)) {
-            return;
-        }
-
-        Location location = block.getLocation();
-        int amountInHand = itemInHand.getAmount();
-
-        StackedBlockImpl stackedBlock = getStackedBlock(location);
-        if (stackedBlock == null) {
-            // Create new stack (including the block that was already there)
-            if (createStack(location, blockMaterial, BigInteger.valueOf(amountInHand + 1)) == null) {
-                return;
-            }
-            itemInHand.setAmount(0);
-            Lang.send(player, "Blocks.Stack Created", new MiniMessagePlaceholder("amount", String.valueOf(amountInHand + 1)));
-        } else {
-            // Merge into existing stack
-            mergeStack(location, blockMaterial, BigInteger.valueOf(amountInHand));
-            itemInHand.setAmount(0);
+        for (ItemStack overflow : player.getInventory().addItem(item).values()) {
+            block.getWorld().dropItemNaturally(block.getLocation(), overflow);
         }
     }
 
     public void handleSneakBreak(Player player, Block block) {
-        if (!player.isSneaking()) {
-            return;
-        }
-
-        Location location = block.getLocation();
-        StackedBlockImpl stackedBlock = getStackedBlock(location);
-        if (stackedBlock == null) {
-            return;
-        }
-
-        BigInteger amount = stackedBlock.getAmount();
-        Material material = Material.getMaterial(stackedBlock.getMaterial());
-
-        // Remove stack
-        removeStack(location);
-        
-        // Remove the block from the world
-        block.setType(Material.AIR);
-
-        // Handle drops based on config
-        StackedBlockBreakMode behavior = blockConfig.getSneakBreakBehavior();
-        
-        if (behavior == StackedBlockBreakMode.DROP_ALL) {
-            // Drop all blocks
-            int remaining = amount.intValue();
-            
-            while (remaining > 0) {
-                int stackSize = Math.min(remaining, material.getMaxStackSize());
-                ItemStack drop = new ItemStack(material, stackSize);
-                
-                if (blockConfig.isDropDirectlyToPlayer()) {
-                    Map<Integer, ItemStack> overflow = player.getInventory().addItem(drop);
-                    for (ItemStack overflowItem : overflow.values()) {
-                        block.getWorld().dropItemNaturally(block.getLocation(), overflowItem);
-                    }
-                } else {
-                    block.getWorld().dropItemNaturally(block.getLocation(), drop);
-                }
-                
-                remaining -= stackSize;
-            }
-        } else if (behavior == StackedBlockBreakMode.FILL_INVENTORY) {
-            // Fill inventory
-            int remaining = amount.intValue();
-            
-            while (remaining > 0) {
-                int stackSize = Math.min(remaining, material.getMaxStackSize());
-                ItemStack drop = new ItemStack(material, stackSize);
-                
-                Map<Integer, ItemStack> overflow = player.getInventory().addItem(drop);
-                if (!overflow.isEmpty()) {
-                    // Inventory full, drop current overflow and stop
-                    for (ItemStack overflowItem : overflow.values()) {
-                        block.getWorld().dropItemNaturally(block.getLocation(), overflowItem);
-                    }
-                    break;
-                }
-                
-                remaining -= stackSize;
-            }
-        } else if (behavior == StackedBlockBreakMode.DIRECT_GIVE) {
-            // Direct give (fill inventory, drop overflow)
-            int remaining = amount.intValue();
-            
-            while (remaining > 0) {
-                int stackSize = Math.min(remaining, material.getMaxStackSize());
-                ItemStack drop = new ItemStack(material, stackSize);
-                
-                Map<Integer, ItemStack> overflow = player.getInventory().addItem(drop);
-                for (ItemStack overflowItem : overflow.values()) {
-                    block.getWorld().dropItemNaturally(block.getLocation(), overflowItem);
-                }
-                
-                remaining -= stackSize;
-            }
-        }
-
-        Lang.send(player, "Blocks.Stack Broken", new MiniMessagePlaceholder("amount", amount.toString()));
+        StackedBlockDropHandler.handleSneakBreak(player, block, this, blockConfig);
     }
 
     @Override
@@ -284,37 +454,17 @@ public class StackedBlockManagerImpl implements StackedBlockManager {
     }
 
     public void updateHologram(StackedBlock stackedBlock) {
-        Hologram hologram = stackedBlock.getHologram();
-        if (hologram == null) {
-            // Hologram doesn't exist, create it
-            createHologram((StackedBlockImpl) stackedBlock);
-        } else {
-            // Update existing hologram
-            hologram.updatePlaceholders(true);
-        }
+        StackedBlockHologramHandler.updateHologram(stackedBlock, blockConfig, stackedBlocks);
     }
 
     public Hologram createHologram(StackedBlockImpl stackedBlock) {
-        // Remove existing hologram if it exists
-        Hologram existingHologram = stackedBlock.getHologram();
-        if (existingHologram != null) {
-            HologramManager.removeHologram(existingHologram);
+        return StackedBlockHologramHandler.createHologram(stackedBlock, blockConfig, stackedBlocks);
+    }
+
+    private record ChunkKey(String worldName, int chunkX, int chunkZ) {
+        private static ChunkKey of(Location location) {
+            return new ChunkKey(location.getWorld().getName(), Math.floorDiv(location.getBlockX(), 16),
+                    Math.floorDiv(location.getBlockZ(), 16));
         }
-
-        Hologram hologram = new Hologram(stackedBlock.getId().toString(), stackedBlock.getLocation().add(0.5 , 1.0, 0.5), blockConfig.getHologramFormat());
-        hologram.registerPlaceholder(() -> {
-            return new MiniMessagePlaceholder("amount", stackedBlock.getAmount().toString());
-        }, 0);
-        hologram.registerPlaceholder(() -> {
-            return new MiniMessagePlaceholder("block-name", stackedBlock.getDisplayName());
-        }, 0);
-
-        HologramManager.createHologram(hologram);
-        
-        // Set the hologram on the stacked block
-        stackedBlock.setHologram(hologram);
-
-        return hologram;
     }
 }
-

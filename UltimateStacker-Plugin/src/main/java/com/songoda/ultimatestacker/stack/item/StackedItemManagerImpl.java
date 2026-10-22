@@ -1,6 +1,7 @@
 package com.songoda.ultimatestacker.stack.item;
 
-import net.vortexdevelopment.vinject.annotation.component.Component;
+import com.songoda.core.compatibility.folia.SchedulerUtils;
+import com.songoda.ultimatestacker.api.common.Keys;
 import com.songoda.ultimatestacker.api.event.item.StackedItemSpawnEvent;
 import com.songoda.ultimatestacker.api.modules.stack.item.StackedItem;
 import com.songoda.ultimatestacker.api.modules.stack.item.StackedItemManager;
@@ -8,8 +9,10 @@ import com.songoda.ultimatestacker.config.ItemConfig;
 import com.songoda.ultimatestacker.config.ItemsConfig;
 import com.songoda.ultimatestacker.config.item.ItemSetting;
 import net.vortexdevelopment.vinject.annotation.Inject;
+import net.vortexdevelopment.vinject.annotation.component.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.entity.ItemSpawnEvent;
@@ -26,7 +29,7 @@ import java.math.BigInteger;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.songoda.ultimatestacker.stack.item.StackedItemImpl.STACK_AMOUNT_KEY;
+import static com.songoda.core.compatibility.folia.SchedulerUtils.isOwnedByCurrentRegion;
 
 @Component
 public class StackedItemManagerImpl implements StackedItemManager {
@@ -36,6 +39,17 @@ public class StackedItemManagerImpl implements StackedItemManager {
 
     @Inject
     private ItemsConfig itemsConfig;
+
+    @Inject
+    private ItemNameFormatter itemNameFormatter;
+
+    static int resolveMaximumStackSize(int globalMaximum, int itemMaximum) {
+        globalMaximum = Math.max(1, globalMaximum);
+        if (itemMaximum <= 0) {
+            return globalMaximum;
+        }
+        return Math.min(itemMaximum, globalMaximum);
+    }
 
     @Override
     public boolean isEnabled() {
@@ -53,6 +67,15 @@ public class StackedItemManagerImpl implements StackedItemManager {
             return false;
         }
 
+        if (itemConfig.getWhitelist() != null && !itemConfig.getWhitelist().isEmpty()
+                && !itemConfig.getWhitelist().contains(itemStack.getType())) {
+            return false;
+        }
+
+        if (itemConfig.getDisabledItems() != null && itemConfig.getDisabledItems().contains(itemStack.getType())) {
+            return false;
+        }
+
         // Add any custom logic for items that shouldn't be stackable
         return true;
     }
@@ -60,15 +83,18 @@ public class StackedItemManagerImpl implements StackedItemManager {
     @Override
     public @Nullable StackedItem getStackedItem(@NotNull Item item) {
         Objects.requireNonNull(item, "item cannot be null");
+        if (!isOwnedByCurrentRegion(item)) {
+            return null;
+        }
         if (!isStackedItem(item)) {
             return null;
         }
-        return new StackedItemImpl(item);
+        return new StackedItemImpl(item, itemNameFormatter);
     }
 
     private boolean isStackedItem(Item item) {
         PersistentDataContainer dataContainer = item.getPersistentDataContainer();
-        return dataContainer.has(STACK_AMOUNT_KEY, PersistentDataType.STRING);
+        return dataContainer.has(Keys.STACK_AMOUNT, PersistentDataType.STRING);
     }
 
     @Override
@@ -76,32 +102,35 @@ public class StackedItemManagerImpl implements StackedItemManager {
         Objects.requireNonNull(itemStack, "itemStack cannot be null");
         Objects.requireNonNull(location, "location cannot be null");
         Objects.requireNonNull(amount, "amount cannot be null");
+        if (location.getWorld() == null || !isOwnedByCurrentRegion(location)) {
+            return null;
+        }
         if (amount.compareTo(BigInteger.ZERO) <= 0) {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
-        if (!isValidItemStack(itemStack)) return null;
-        
+        if (!isValidItemStack(itemStack)) {
+            return null;
+        }
+
         Item item = location.getWorld().spawn(location, Item.class, spawningItem -> {
             spawningItem.setItemStack(itemStack);
         });
 
-        StackedItemImpl stackedItem = new StackedItemImpl(item, amount);
+        if (item == null || !item.isValid()) {
+            return null;
+        }
 
-        // For bukkit event compatibility
+        StackedItemImpl stackedItem = new StackedItemImpl(item, amount, itemNameFormatter);
+
+        // World.spawn already dispatched the Bukkit ItemSpawnEvent. Keep the compatibility event
+        // available to StackedItemSpawnEvent listeners without firing the Bukkit event a second time.
         ItemSpawnEvent bukkitEvent = new ItemSpawnEvent(item);
         StackedItemSpawnEvent event = new StackedItemSpawnEvent(bukkitEvent, stackedItem);
-        Bukkit.getPluginManager().callEvent(bukkitEvent);
-        if (bukkitEvent.isCancelled()) {
-            item.remove();
-            return null;
-        }
-
         Bukkit.getPluginManager().callEvent(event);
-        if (event.isCancelled()) {
+        if (event.isCancelled() || bukkitEvent.isCancelled()) {
             item.remove();
             return null;
         }
-
 
         return stackedItem;
     }
@@ -113,19 +142,24 @@ public class StackedItemManagerImpl implements StackedItemManager {
         if (amount.compareTo(BigInteger.ZERO) <= 0) {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
-        return new StackedItemImpl(item, amount);
+        SchedulerUtils.requireOwnedByCurrentRegion(item, "Stacked item access");
+        return new StackedItemImpl(item, amount, itemNameFormatter);
     }
 
     @Override
     public @NotNull StackedItem createStackedItem(@NotNull Item item) {
         Objects.requireNonNull(item, "item cannot be null");
-        return new StackedItemImpl(item);
+        SchedulerUtils.requireOwnedByCurrentRegion(item, "Stacked item access");
+        return new StackedItemImpl(item, itemNameFormatter);
     }
 
     @Override
     public void handleItemPickup(@NotNull LivingEntity livingEntity, @NotNull Item item) {
         Objects.requireNonNull(livingEntity, "livingEntity cannot be null");
         Objects.requireNonNull(item, "item cannot be null");
+        if (!canHandleItemPickup(livingEntity, item)) {
+            return;
+        }
 
         StackedItemImpl stackedItem = (StackedItemImpl) getStackedItem(item);
         if (stackedItem == null) {
@@ -144,6 +178,9 @@ public class StackedItemManagerImpl implements StackedItemManager {
     public void handleItemPickup(@NotNull Inventory inventory, @NotNull Item item) {
         Objects.requireNonNull(inventory, "inventory cannot be null");
         Objects.requireNonNull(item, "item cannot be null");
+        if (!canHandleItemPickup(inventory, item)) {
+            return;
+        }
 
         StackedItemImpl stackedItem = (StackedItemImpl) getStackedItem(item);
         if (stackedItem == null) {
@@ -165,8 +202,20 @@ public class StackedItemManagerImpl implements StackedItemManager {
         stackedItem.setAmount(stackedItem.getAmount()); // Trigger save and update name
     }
 
+    public boolean canHandleItemPickup(@NotNull LivingEntity livingEntity, @NotNull Item item) {
+        Objects.requireNonNull(livingEntity, "livingEntity cannot be null");
+        Objects.requireNonNull(item, "item cannot be null");
+        return isOwnedByCurrentRegion(livingEntity) && isOwnedByCurrentRegion(item);
+    }
+
+    public boolean canHandleItemPickup(@NotNull Inventory inventory, @NotNull Item item) {
+        Objects.requireNonNull(inventory, "inventory cannot be null");
+        Objects.requireNonNull(item, "item cannot be null");
+        return isOwnedByCurrentRegion(item) && isOwnedByCurrentRegion(inventory);
+    }
+
     private boolean isValidItemStack(ItemStack itemStack) {
-        return itemStack != null && itemStack.getType() != org.bukkit.Material.AIR && itemStack.getAmount() > 0;
+        return itemStack != null && itemStack.getType() != Material.AIR && itemStack.getAmount() > 0;
     }
 
     private void handleMobItemPickup(@NotNull LivingEntity livingEntity, @NotNull Item item, StackedItem stackedItem) {
@@ -175,11 +224,7 @@ public class StackedItemManagerImpl implements StackedItemManager {
             return; // Should not happen, but just in case
         }
 
-        // Currently only players are supported for item pickup stacking
-        // Give one item from the stack to the mob
-        stackedItem.removeAmount(BigInteger.ONE);
-
-        // A mob can hold a max stack of items in its hand, so take one stack out
+        // A mob can hold one item stack in its hand, so remove exactly the amount transferred.
         ItemStack itemStack = stackedItem.takeOneStack();
         equipment.setItemInMainHand(itemStack);
     }
@@ -187,27 +232,54 @@ public class StackedItemManagerImpl implements StackedItemManager {
     public boolean handleItemMerge(@NotNull Item from, @NotNull Item to) {
         Objects.requireNonNull(from, "from item cannot be null");
         Objects.requireNonNull(to, "to item cannot be null");
-
-        StackedItemImpl toStack = new StackedItemImpl(to);
-        StackedItem fromStack = getStackedItem(from);
-
-        if (fromStack != null) {
-            toStack.addAmount(fromStack.getAmount());
-        } else {
-            // If the from item is not a stacked item, just add its amount as normal
-            ItemStack fromItemStack = from.getItemStack();
-            if (fromItemStack != null) {
-                toStack.addAmount(BigInteger.valueOf(fromItemStack.getAmount()));
-            }
+        if (!isOwnedByCurrentRegion(from) || !isOwnedByCurrentRegion(to)) {
+            return false;
         }
 
-        from.remove();
+        if (!isEnabled() || from.getWorld() != to.getWorld()
+                || itemConfig.getDisabledWorlds() != null && itemConfig.getDisabledWorlds().contains(from.getWorld().getName())
+                || !from.getItemStack().isSimilar(to.getItemStack())
+                || !canStack(from.getItemStack()) || !canStack(to.getItemStack())) {
+            return false;
+        }
+
+        StackedItemImpl toStack = new StackedItemImpl(to, itemNameFormatter);
+        StackedItem fromStack = getStackedItem(from);
+
+        if (fromStack == null) {
+            fromStack = new StackedItemImpl(from, itemNameFormatter);
+        }
+
+        BigInteger maximum = BigInteger.valueOf(getMaximumStackSize(to.getItemStack().getType()));
+        if (maximum.signum() <= 0) {
+            return false;
+        }
+        BigInteger combined = fromStack.getAmount().add(toStack.getAmount());
+        BigInteger mergedAmount = combined.min(maximum);
+        BigInteger remainingAmount = combined.subtract(mergedAmount);
+
+        toStack.setAmount(mergedAmount);
+        if (remainingAmount.signum() > 0) {
+            fromStack.setAmount(remainingAmount);
+        } else {
+            fromStack.getItem().remove();
+        }
+
         return true;
+    }
+
+    private int getMaximumStackSize(Material material) {
+        ItemSetting setting = itemsConfig.getSettings(material);
+        int itemMaximum = setting == null ? -1 : setting.getMaxStackSize();
+        return resolveMaximumStackSize(itemConfig.getMaxStackSize(), itemMaximum);
     }
 
     public void handlePlayerDropItem(@NotNull Item item) {
         Objects.requireNonNull(item, "item cannot be null");
-        
+        if (!isOwnedByCurrentRegion(item)) {
+            return;
+        }
+
         ItemStack itemStack = item.getItemStack();
         if (!isValidItemStack(itemStack)) {
             return;
@@ -215,9 +287,9 @@ public class StackedItemManagerImpl implements StackedItemManager {
 
         // Get the vanilla amount before we modify it
         int vanillaAmount = itemStack.getAmount();
-        
+
         // Create a stacked item with the vanilla amount
         // The constructor modifies the item's PDC and sets ItemStack amount to 1
-        new StackedItemImpl(item, BigInteger.valueOf(vanillaAmount));
+        new StackedItemImpl(item, BigInteger.valueOf(vanillaAmount), itemNameFormatter);
     }
 }

@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import net.vortexdevelopment.vinject.annotation.yaml.Key;
+import net.vortexdevelopment.vinject.annotation.yaml.NewLineAfter;
 import net.vortexdevelopment.vinject.annotation.yaml.YamlItem;
 
 @Data
@@ -13,15 +14,23 @@ import net.vortexdevelopment.vinject.annotation.yaml.YamlItem;
 public class ItemSetting {
 
     @Key("Enabled")
+    @NewLineAfter
     private boolean enabled = true;
 
     @Key("Max Stack Size")
+    @NewLineAfter
     private int maxStackSize = -1; // -1 = infinite or global default
 
     @Key("Display Name")
+    @NewLineAfter
     private String displayName;
 
     @Key("Format")
+    @NewLineAfter
     private String format; // Overrides global format if set
+
+    @Key("Has Hologram")
+    @NewLineAfter
+    private boolean hasHologram = true;
 
 }

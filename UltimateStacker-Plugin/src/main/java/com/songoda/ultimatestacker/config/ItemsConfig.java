@@ -1,32 +1,33 @@
 package com.songoda.ultimatestacker.config;
 
-import lombok.Getter;
-import net.kyori.adventure.text.Component;
-import net.vortexdevelopment.vinject.annotation.lifecycle.OnLoad;
-import net.vortexdevelopment.vinject.annotation.yaml.Key;
-import net.vortexdevelopment.vinject.annotation.yaml.YamlConfiguration;
-import net.vortexdevelopment.vinject.di.ConfigurationContainer;
-import net.vortexdevelopment.vinject.di.DependencyRepository;
 import com.songoda.core.text.AdventureUtils;
 import com.songoda.core.text.lang.Lang;
 import com.songoda.ultimatestacker.config.item.ItemSetting;
+import net.kyori.adventure.text.Component;
+import net.vortexdevelopment.vinject.annotation.lifecycle.OnLoad;
+import net.vortexdevelopment.vinject.annotation.yaml.Key;
+import net.vortexdevelopment.vinject.annotation.yaml.NewLineAfter;
+import net.vortexdevelopment.vinject.annotation.yaml.YamlConfiguration;
+import net.vortexdevelopment.vinject.di.ConfigurationContainer;
+import net.vortexdevelopment.vinject.di.DependencyRepository;
 import org.bukkit.Material;
 
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-@Getter
 @YamlConfiguration(file = "items.yml")
 public class ItemsConfig {
 
     @Key("Items")
-    private Map<String, ItemSetting> items = new HashMap<>();
+    @NewLineAfter
+    private Map<String, ItemSetting> items = new LinkedHashMap<>();
+    private transient volatile Map<String, ItemSetting> runtimeItems = Map.of();
 
     public ItemSetting getSettings(Material material) {
-        if (items == null) return null;
-        return items.get(material.name());
+        return runtimeItems.get(material.name());
     }
 
     public String getDisplayName(Material material) {
@@ -86,5 +87,6 @@ public class ItemsConfig {
         if (changed) {
             ConfigurationContainer.getInstance().saveConfig(ItemsConfig.class);
         }
+        runtimeItems = Collections.unmodifiableMap(new LinkedHashMap<>(items));
     }
 }

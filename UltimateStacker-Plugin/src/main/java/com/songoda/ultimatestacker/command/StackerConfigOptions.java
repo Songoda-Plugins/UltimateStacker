@@ -1,6 +1,7 @@
 package com.songoda.ultimatestacker.command;
 
-import org.bukkit.ChatColor;
+import com.songoda.core.text.MiniMessagePlaceholder;
+import com.songoda.core.text.lang.Lang;
 import org.bukkit.command.CommandSender;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 
@@ -21,64 +22,50 @@ public final class StackerConfigOptions {
     }
 
     public static void sendOptionsUsage(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "UltimateStacker config options");
-        sender.sendMessage(ChatColor.GRAY + "List valid values for the running server version:");
-        sender.sendMessage(ChatColor.YELLOW + "/ultimatestacker options stack_instakill"
-                + ChatColor.DARK_GRAY + " - "
-                + ChatColor.WHITE + "Insta kill cause names (DamageCause + PLAYER_KILL)");
-        sender.sendMessage(ChatColor.YELLOW + "/ultimatestacker options stacking_checks"
-                + ChatColor.DARK_GRAY + " - "
-                + ChatColor.WHITE + "Active stack matching attributes (Modules.Mobs.Active Checks)");
+        Lang.send(sender, "Commands.Options Usage Title");
+        Lang.send(sender, "Commands.Options Usage Description");
+        Lang.send(sender, "Commands.Options Usage Insta Kill");
+        Lang.send(sender, "Commands.Options Usage Stacking Checks");
     }
 
     public static void sendStackInstaKill(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "Insta kill - Modules.Mobs.Insta Kill.Causes");
-        sender.sendMessage(ChatColor.GRAY + "Add any Bukkit DamageCause name below. Player-credited kills are not a single cause; use the special tokens.");
-        sender.sendMessage("");
-        sender.sendMessage(ChatColor.YELLOW + "PLAYER_KILL"
-                + ChatColor.WHITE + " - Full stack dies when death counts as a player kill (see Insta Kill.Player Kill If Damaged By Player).");
-        sender.sendMessage(ChatColor.YELLOW + "!PLAYER_KILL"
-                + ChatColor.WHITE + " - Full stack dies when death does not count as a player kill (non-player kills insta-wipe the stack).");
-        sender.sendMessage("");
-        sender.sendMessage(ChatColor.GOLD + "Bukkit DamageCause (this API):");
+        Lang.send(sender, "Commands.Options Insta Kill Title");
+        Lang.send(sender, "Commands.Options Insta Kill Description");
+        Lang.send(sender, "Commands.Options Insta Kill Player Token");
+        Lang.send(sender, "Commands.Options Insta Kill Negated Player Token");
+        Lang.send(sender, "Commands.Options Insta Kill Damage Cause Title");
         List<String> names = Arrays.stream(DamageCause.values())
                 .map(Enum::name)
                 .sorted(Comparator.naturalOrder())
                 .collect(Collectors.toList());
         for (String line : wrapCommaList(names)) {
-            sender.sendMessage(ChatColor.WHITE + line);
+            Lang.send(sender, "Commands.Options Value List Line", new MiniMessagePlaceholder("values", line));
         }
     }
 
     public static void sendStackingChecks(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "Stacking checks - Modules.Mobs.Active Checks");
-        sender.sendMessage(ChatColor.GRAY + "Two mobs only merge if every enabled check matches.");
-        sender.sendMessage("");
-        sender.sendMessage(ChatColor.YELLOW + "AGE"
-                + ChatColor.WHITE + " - Ageable mobs: both baby or both adult.");
-        sender.sendMessage(ChatColor.YELLOW + "TAMED"
-                + ChatColor.WHITE + " - Tameable: same tamed state; if tamed, same owner.");
-        sender.sendMessage(ChatColor.YELLOW + "COLOR"
-                + ChatColor.WHITE + " - Colorable mobs: same dye color; wolves: same collar color.");
-        sender.sendMessage(ChatColor.YELLOW + "VARIANT"
-                + ChatColor.WHITE + " - Parrot, axolotl, frog, mooshroom: same variant.");
-        sender.sendMessage(ChatColor.YELLOW + "HAS_EQUIPMENT"
-                + ChatColor.WHITE + " - Rough match: both have some armor/held item, or both have none.");
+        Lang.send(sender, "Commands.Options Stacking Checks Title");
+        Lang.send(sender, "Commands.Options Stacking Checks Description");
+        Lang.send(sender, "Commands.Options Stacking Checks Age");
+        Lang.send(sender, "Commands.Options Stacking Checks Tamed");
+        Lang.send(sender, "Commands.Options Stacking Checks Color");
+        Lang.send(sender, "Commands.Options Stacking Checks Variant");
+        Lang.send(sender, "Commands.Options Stacking Checks Equipment");
     }
 
     private static List<String> wrapCommaList(List<String> parts) {
         List<String> lines = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         for (String part : parts) {
-            String chunk = (current.length() == 0) ? part : ", " + part;
-            if (current.length() + chunk.length() > WRAP_LEN && current.length() > 0) {
+            String chunk = (current.isEmpty()) ? part : ", " + part;
+            if (current.length() + chunk.length() > WRAP_LEN && !current.isEmpty()) {
                 lines.add(current.toString());
                 current = new StringBuilder(part);
             } else {
                 current.append(chunk);
             }
         }
-        if (current.length() > 0) {
+        if (!current.isEmpty()) {
             lines.add(current.toString());
         }
         return lines;

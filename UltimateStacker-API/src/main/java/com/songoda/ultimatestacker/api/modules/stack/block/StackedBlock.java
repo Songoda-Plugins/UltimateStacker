@@ -2,10 +2,11 @@ package com.songoda.ultimatestacker.api.modules.stack.block;
 
 import com.songoda.core.text.hologram.HologramDisplay;
 import com.songoda.ultimatestacker.api.common.Stackable;
-import org.bukkit.Location;
+import org.jetbrains.annotations.NotNull;
 
-import java.math.BigInteger;
-
+/**
+ * Represents a persisted stack of blocks at a world location.
+ */
 public interface StackedBlock extends Stackable, HologramDisplay {
 
     /**
@@ -13,13 +14,20 @@ public interface StackedBlock extends Stackable, HologramDisplay {
      *
      * @return The display name.
      */
-    String getDisplayName();
+    @NotNull String getDisplayName();
 
     /**
-     * Gets the location of the stacked block.
+     * Returns the vanilla material name or provider-prefixed custom block ID.
      *
-     * @return The location.
+     * @return material name or custom block ID in {@code plugin_name:block_id} format
      */
-    Location getLocation();
+    @NotNull String getMaterial();
+
+    /**
+     * Returns whether this stack represents a custom block.
+     *
+     * @return {@code true} when the stack represents a custom block
+     */
+    boolean isCustomBlock();
 
 }

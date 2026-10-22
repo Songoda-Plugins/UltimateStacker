@@ -1,34 +1,35 @@
 package com.songoda.ultimatestacker.config;
 
-import lombok.Getter;
-import net.kyori.adventure.text.Component;
-import net.vortexdevelopment.vinject.annotation.lifecycle.OnLoad;
-import net.vortexdevelopment.vinject.annotation.yaml.Key;
-import net.vortexdevelopment.vinject.annotation.yaml.YamlConfiguration;
-import net.vortexdevelopment.vinject.di.ConfigurationContainer;
-import net.vortexdevelopment.vinject.di.DependencyRepository;
 import com.songoda.core.text.AdventureUtils;
 import com.songoda.core.text.lang.Lang;
 import com.songoda.ultimatestacker.config.item.MobSetting;
+import net.kyori.adventure.text.Component;
+import net.vortexdevelopment.vinject.annotation.lifecycle.OnLoad;
+import net.vortexdevelopment.vinject.annotation.yaml.Key;
+import net.vortexdevelopment.vinject.annotation.yaml.NewLineAfter;
+import net.vortexdevelopment.vinject.annotation.yaml.YamlConfiguration;
+import net.vortexdevelopment.vinject.di.ConfigurationContainer;
+import net.vortexdevelopment.vinject.di.DependencyRepository;
 import org.bukkit.entity.EntityType;
 
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-@Getter
 @YamlConfiguration(file = "mobs.yml")
 public class MobsConfig {
 
     @Key("Mobs")
-    private Map<String, MobSetting> mobs = new HashMap<>();
+    @NewLineAfter
+    private Map<String, MobSetting> mobs = new LinkedHashMap<>();
+    private transient volatile Map<String, MobSetting> runtimeMobs = Map.of();
 
     public MobSetting getSettings(EntityType type) {
-        if (mobs == null) return null;
-        return mobs.get(type.name());
+        return runtimeMobs.get(type.name());
     }
-    
+
     public String getDisplayName(EntityType type) {
         Object name = getDisplayNameComponent(type);
         if (name instanceof Component comp) {
@@ -50,7 +51,7 @@ public class MobsConfig {
             boolean isDefault = setting.getDisplayName().equals(defaultName);
 
             if (!isDefault || !autoTranslate) {
-                 return setting.getDisplayName();
+                return setting.getDisplayName();
             }
         }
 
@@ -60,7 +61,7 @@ public class MobsConfig {
 
         return formatEnumName(type.name());
     }
-    
+
     public String formatEnumName(String name) {
         return Arrays.stream(name.toLowerCase().split("_"))
                 .map(s -> s.isEmpty() ? "" : s.substring(0, 1).toUpperCase() + s.substring(1))
@@ -86,5 +87,6 @@ public class MobsConfig {
         if (changed) {
             ConfigurationContainer.getInstance().saveConfig(MobsConfig.class);
         }
+        runtimeMobs = Collections.unmodifiableMap(new LinkedHashMap<>(mobs));
     }
 }

@@ -1,23 +1,373 @@
-title: "Mob Loot Editor"
-rows: 6
-size: 54
+Selector:
+  Title: "<gradient:#9200B7:#137FFF>Mob Loot Editor</gradient>"
+  Rows: 6
+  Filler: BLACK_STAINED_GLASS_PANE
+  Items Per Page: 28
+  Columns: 7
+  Item Start X: 1
+  Item Start Y: 1
+  Items:
+    mob-entry:
+      X: 1
+      Y: 1
+      Name: "<gradient:#9200B7:#137FFF><type></gradient>"
+      Lore:
+        - "<primary-color>Loot Entries: <secondary-color><count>"
+        - ""
+        - "<primary-color>Click to edit loot"
+    previous-page:
+      X: 2
+      Y: 5
+      Material: ARROW
+      Name: "<primary-color>Previous Page"
+    next-page:
+      X: 6
+      Y: 5
+      Material: ARROW
+      Name: "<primary-color>Next Page"
+    back:
+      X: 4
+      Y: 5
+      Material: BARRIER
+      Name: "<primary-color>Back"
+    search:
+      X: 8
+      Y: 5
+      Material: OAK_SIGN
+      Name: "<primary-color>Search Mob"
+      Lore:
+        - "<primary-color>Use <secondary-color>/ultimatestacker loot <type>"
+        - "<primary-color>to directly jump to a mob's loot."
 
-# Fill patterns (borders, backgrounds)
-fills:
-  border:
-    material: "BLACK_STAINED_GLASS_PANE"
-    slots: [0,1,2,3,4,5,6,7,8,9,17,18,26,27,35,36,44,45,46,47,48,49,50,51,52,53]
+Table Editor:
+  Title: "<gradient:#9200B7:#137FFF>Mob Loot Editor</gradient> <gray><table>"
+  Rows: 6
+  Filler: BLACK_STAINED_GLASS_PANE
+  Items Per Page: 28
+  Columns: 7
+  Item Start X: 1
+  Item Start Y: 1
+  Items:
+    rolls:
+      X: 0
+      Y: 0
+      Material: GOLD_INGOT
+      Off Material: IRON_INGOT
+      Name: "<primary-color>Set Successful Rolls (Max Items)"
+      Lore:
+        - "<primary-color>Current: <secondary-color><rolls>"
+        - ""
+        - "<primary-color>Click to set max items to drop from this table"
+        - "Set to 0 or leave empty to roll each entry independently."
+    custom-loot:
+      X: 2
+      Y: 0
+      Material: EMERALD_BLOCK
+      Off Material: REDSTONE_BLOCK
+      Name: "<primary-color>Custom Loot Enabled: <enabled>"
+      Lore:
+        - "<primary-color>Click to toggle custom loot for this entity"
+    help:
+      X: 4
+      Y: 0
+      Material: BOOK
+      Name: "<primary-color>How to Add Loot"
+      Lore:
+        - "<primary-color>Click any item in your inventory"
+        - "<primary-color>to add it to this loot table."
+        - "<primary-color><secondary-color>Left-Click <primary-color>any entry to edit it."
+        - "<primary-color><secondary-color>Right-Click <primary-color>any entry to delete it."
+    table-conditions:
+      X: 6
+      Y: 0
+      Material: WRITABLE_BOOK
+      Name: "<primary-color>Edit Table Conditions / Settings"
+      Lore:
+        - "<primary-color>These conditions apply to the <secondary-color>entire table<primary-color>."
+        - "<conditions>"
+        - ""
+        - "<primary-color>Click to edit table-wide conditions."
+    experience:
+      X: 8
+      Y: 0
+      Material: EXPERIENCE_BOTTLE
+      Name: "<primary-color>Set Experience"
+      Lore:
+        - "<primary-color>Current: <secondary-color><experience>"
+        - ""
+        - "<primary-color>Click to change experience drops"
+        - "<primary-color>Shift + Click to reset to Vanilla default"
+    loot-entry:
+      X: 1
+      Y: 1
+      Material: CHEST
+      Name: "<item-name>"
+      Lore:
+        - "<item-lore><primary-color>Drop Chance: <chance>"
+        - ""
+        - "<action>"
+        - "<primary-color>Right-Click to delete"
+    previous-page:
+      X: 2
+      Y: 5
+      Material: ARROW
+      Name: "<primary-color>Previous Page"
+    back:
+      X: 4
+      Y: 5
+      Material: BARRIER
+      Name: "<primary-color>Back"
+    next-page:
+      X: 6
+      Y: 5
+      Material: ARROW
+      Name: "<primary-color>Next Page"
+    create-child-table:
+      X: 8
+      Y: 5
+      Material: ENDER_CHEST
+      Name: "<primary-color>Create Child Loot Table"
 
-# Item positions
-items:
-  # Back button (if needed)
-  back:
-    slot: 49
-    material: "BARRIER"
-    # Handler will be set in code
-
-# Mob type slots (will be populated dynamically)
-mob-slots:
-  start: 10
-  end: 44
-  per-row: 9
+Entry Editor:
+  Title: "<gradient:#9200B7:#137FFF>Edit Loot Entry</gradient>"
+  Rows: 6
+  Filler: BLACK_STAINED_GLASS_PANE
+  Items:
+    back:
+      X: 0
+      Y: 5
+      Material: ARROW
+      Name: "<primary-color>Back"
+    drop-chance:
+      X: 1
+      Y: 1
+      Material: EXPERIENCE_BOTTLE
+      Name: "<primary-color>Drop Chance: <secondary-color><chance>%"
+      Lore:
+        - "<primary-color>Click to set chance via chat"
+    require-player-damage:
+      X: 2
+      Y: 1
+      Material: IRON_SWORD
+      Name: "<primary-color>Require Player Damage: <enabled>"
+    require-player-kill:
+      X: 3
+      Y: 1
+      Material: DIAMOND_SWORD
+      Name: "<primary-color>Require Player Kill: <enabled>"
+    require-looting:
+      X: 4
+      Y: 1
+      Material: GOLDEN_SWORD
+      Name: "<primary-color>Require Looting: <enabled>"
+    adult-only:
+      X: 5
+      Y: 1
+      Material: WHEAT
+      Name: "<primary-color>Adult Only: <enabled>"
+    baby-only:
+      X: 6
+      Y: 1
+      Material: EGG
+      Name: "<primary-color>Baby Only: <enabled>"
+    min-stack-size:
+      X: 7
+      Y: 1
+      Material: STONE
+      Name: "<primary-color>Min Stack Size: <secondary-color><size>"
+    amount-range:
+      X: 1
+      Y: 2
+      Material: CHEST
+      Name: "<primary-color>Min / Max Amount: <secondary-color><min> - <max>"
+      Lore:
+        - "<primary-color>Click to set amount or range via chat"
+    per-stack-scaling:
+      X: 2
+      Y: 2
+      Material: REDSTONE
+      Name: "<primary-color>Per Stack Scaling: <enabled>"
+    looting-chance-bonus:
+      X: 3
+      Y: 2
+      Material: SUNFLOWER
+      Name: "<primary-color>Looting Chance Bonus: <secondary-color><bonus>%"
+      Lore:
+        - "<primary-color>Click to set bonus chance per level"
+    use-vanilla-looting:
+      X: 4
+      Y: 2
+      Material: ENCHANTED_BOOK
+      Name: "<primary-color>Use Vanilla Looting: <enabled>"
+      Lore:
+        - "<primary-color>If enabled, adds <secondary-color>1 to max drop per level of Looting."
+    looting-bonus-amount:
+      X: 5
+      Y: 2
+      Material: LAPIS_LAZULI
+      Name: "<primary-color>Looting Bonus Amount: <secondary-color><looting-min> - <looting-max>"
+      Lore:
+        - "<primary-color>Fixed bonus added if any level of Looting is present."
+        - "<primary-color>Click to set bonus amount or range (e.g. 0-1)"
+    killed-by-skeleton:
+      X: 6
+      Y: 2
+      Material: SKELETON_SKULL
+      Name: "<primary-color>Killed by Skeleton: <enabled>"
+    killed-by-charged-creeper:
+      X: 7
+      Y: 2
+      Material: CREEPER_HEAD
+      Name: "<primary-color>Killed by Charged Creeper: <enabled>"
+    must-be-on-fire:
+      X: 1
+      Y: 3
+      Material: FLINT_AND_STEEL
+      Name: "<primary-color>Must be On Fire: <enabled>"
+    killed-by-fire-aspect:
+      X: 2
+      Y: 3
+      Material: BLAZE_POWDER
+      Name: "<primary-color>Killed by Fire Aspect: <enabled>"
+    killed-by-frog:
+      X: 3
+      Y: 3
+      Material: FROG_SPAWN_EGG
+      Name: "<primary-color>Killed by Frog: <enabled>"
+    killed-by-warm-frog:
+      X: 4
+      Y: 3
+      Material: OCHRE_FROGLIGHT
+      Name: "<primary-color>Killed by Warm Frog: <enabled>"
+    killed-by-cold-frog:
+      X: 5
+      Y: 3
+      Material: VERDANT_FROGLIGHT
+      Name: "<primary-color>Killed by Cold Frog: <enabled>"
+    killed-by-temperate-frog:
+      X: 6
+      Y: 3
+      Material: PEARLESCENT_FROGLIGHT
+      Name: "<primary-color>Killed by Temperate Frog: <enabled>"
+    raid-captain-only:
+      X: 7
+      Y: 3
+      Material: WHITE_BANNER
+      Name: "<primary-color>Raid Captain Only: <enabled>"
+    spawn-reason:
+      X: 1
+      Y: 4
+      Material: SPAWNER
+      Name: "<primary-color>Spawn Reason: <secondary-color><reason>"
+      Lore:
+        - "<primary-color>Click to set required spawn reason (e.g. NATURAL)"
+        - "<primary-color>Right-Click to clear condition"
+    sheep-color:
+      X: 2
+      Y: 4
+      Material: WHITE_WOOL
+      Name: "<primary-color>Sheep Color: <secondary-color><color>"
+      Lore:
+        - "<primary-color>Click to set required sheep color (e.g. RED)"
+        - "<primary-color>Right-Click to clear condition"
+    frog-variant:
+      X: 3
+      Y: 4
+      Material: FROG_SPAWN_EGG
+      Name: "<primary-color>Frog Variant: <secondary-color><variant>"
+      Lore:
+        - "<primary-color>Click to set required frog variant (e.g. WARM)"
+        - "<primary-color>Right-Click to clear condition"
+    axolotl-variant:
+      X: 4
+      Y: 4
+      Material: AXOLOTL_SPAWN_EGG
+      Name: "<primary-color>Axolotl Variant: <secondary-color><variant>"
+      Lore:
+        - "<primary-color>Click to set required axolotl variant (e.g. BLUE)"
+        - "<primary-color>Right-Click to clear condition"
+    cat-type:
+      X: 5
+      Y: 4
+      Material: CAT_SPAWN_EGG
+      Name: "<primary-color>Cat Type: <secondary-color><type>"
+      Lore:
+        - "<primary-color>Click to set required cat type (e.g. ALL_BLACK)"
+        - "<primary-color>Right-Click to clear condition"
+    villager-type:
+      X: 6
+      Y: 4
+      Material: VILLAGER_SPAWN_EGG
+      Name: "<primary-color>Villager Type: <secondary-color><type>"
+      Lore:
+        - "<primary-color>Click to set required villager type (e.g. PLAINS)"
+        - "<primary-color>Right-Click to clear condition"
+    villager-profession:
+      X: 7
+      Y: 4
+      Material: EMERALD
+      Name: "<primary-color>Villager Profession: <secondary-color><prof>"
+      Lore:
+        - "<primary-color>Click to set required villager profession (e.g. FARMER)"
+        - "<primary-color>Right-Click to clear condition"
+    mooshroom-variant:
+      X: 1
+      Y: 5
+      Material: MOOSHROOM_SPAWN_EGG
+      Name: "<primary-color>Mooshroom Variant: <secondary-color><variant>"
+      Lore:
+        - "<primary-color>Click to set required mooshroom variant (e.g. RED)"
+        - "<primary-color>Right-Click to clear condition"
+    parrot-variant:
+      X: 2
+      Y: 5
+      Material: PARROT_SPAWN_EGG
+      Name: "<primary-color>Parrot Variant: <secondary-color><variant>"
+      Lore:
+        - "<primary-color>Click to set required parrot variant (e.g. RED)"
+        - "<primary-color>Right-Click to clear condition"
+    panda-variant:
+      X: 3
+      Y: 5
+      Material: PANDA_SPAWN_EGG
+      Name: "<primary-color>Panda Variant: <secondary-color><variant>"
+      Lore:
+        - "<primary-color>Click to set required panda variant (e.g. BROWN)"
+        - "<primary-color>Right-Click to clear condition"
+    zombified:
+      X: 4
+      Y: 5
+      Material: ZOMBIE_VILLAGER_SPAWN_EGG
+      Name: "<primary-color>Must be Zombified: <enabled>"
+    looting-amount-range:
+      X: 5
+      Y: 5
+      Material: GLOWSTONE_DUST
+      Name: "<primary-color>Looting Amount Range: <secondary-color><looting-min> - <looting-max>"
+      Lore:
+        - "<primary-color>Click to set looting amount range per level"
+    required-vehicle:
+      X: 6
+      Y: 5
+      Material: SADDLE
+      Name: "<primary-color>Required Vehicle: <secondary-color><vehicle>"
+      Lore:
+        - "<primary-color>Click to set required vehicle (e.g. CHICKEN)"
+        - "<primary-color>Right-Click to clear condition"
+    child-loot-amount-range:
+      X: 7
+      Y: 5
+      Material: CHEST
+      Name: "<primary-color>Child Loot Amount Range: <secondary-color><child-min> - <child-max>"
+      Lore:
+        - "<primary-color>Click to set how many items to roll from child loot"
+    pdc-conditions:
+      X: 8
+      Y: 5
+      Material: NAME_TAG
+      Name: "<primary-color>PDC Conditions"
+      Lore:
+        - "<conditions>"
+        - ""
+        - "<primary-color>Left-Click to add a PDC condition"
+        - "<primary-color>Right-Click to clear PDC conditions"

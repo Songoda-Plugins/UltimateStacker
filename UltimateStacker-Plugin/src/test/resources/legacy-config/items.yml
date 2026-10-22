@@ -1,0 +1,7 @@
+Items:
+  DIAMOND:
+    Enabled: true
+    Max Stack Size: 128
+    Display Name: Diamond
+    Format: "&e{TYPE} [&7{AMT}x]"
+    Has Hologram: false

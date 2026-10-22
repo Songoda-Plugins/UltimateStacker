@@ -1,0 +1,4 @@
+Spawners:
+  ZOMBIE:
+    Max Stack Size: 32
+    Display Name: Zombie
