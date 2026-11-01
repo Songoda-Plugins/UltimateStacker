@@ -33,3 +33,5 @@ Mob and item stack names can show the type and amount. Item, block, and spawner 
 ## Optional compatibility
 
 The descriptor declares soft dependencies for WorldGuard and MythicMobs. MythicMobs support can be configured for custom entities; other plugin integrations depend on installed APIs and the corresponding module settings.
+
+For existing RoseStacker or WildStacker installations, see [Importing stacked spawners](importing.md). Legacy UltimateStacker data uses a separate startup migration described in [Getting started](../getting-started/index.md).

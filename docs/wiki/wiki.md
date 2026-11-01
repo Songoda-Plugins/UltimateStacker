@@ -22,6 +22,7 @@ UltimateStacker combines mobs, dropped items, blocks, spawners, and experience o
 | Customize mob loot | [Loot](configuration/loot.md) |
 | Tune performance and scheduled cleanup | [Performance](configuration/performance.md) |
 | Collect stacked items through a plugin integration | [Stacked item transfer API](item-transfer-api.md) |
+| Import stacked spawners from another plugin | [Importing stacked spawners](features/importing.md) |
 
 <Hint>
   New to UltimateStacker? Install the plugin, choose which modules to enable, then adjust their limits in <Text color="#38bdf8"><code>plugins/UltimateStacker/config.yml</code></Text>.

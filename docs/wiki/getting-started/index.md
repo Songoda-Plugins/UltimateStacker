@@ -24,6 +24,12 @@ The plugin descriptor targets Minecraft 1.18.2 and newer and declares Folia supp
 
 The plugin stores stack records in its H2 database. Keep regular backups of the complete <Text color="#38bdf8"><code>plugins/UltimateStacker</code></Text> folder, including the database and configuration files.
 
+## Upgrading from an older UltimateStacker
+
+Stop the server and back up the whole plugin folder and database before upgrading. On startup, UltimateStacker converts recognized legacy configuration keys and language messages and imports legacy block and spawner stack records when the old database tables are present. Configuration files changed by the migration are backed up alongside the originals. Existing settings and data should be checked after the first start; test the upgrade on a copy of your server before using it on a live world.
+
+To import spawners from RoseStacker or WildStacker instead, see [Importing stacked spawners](../features/importing.md).
+
 ## Choose your modules
 
 Open <Text color="#38bdf8"><code>config.yml</code></Text> and review the <Text color="#38bdf8"><code>Modules</code></Text> section. Items, blocks, mobs, spawners, and experience each have an <Text color="#38bdf8"><code>Enabled</code></Text> setting and their own controls. Mob- and item-specific behavior is stored in <Text color="#38bdf8"><code>mobs.yml</code></Text> and <Text color="#38bdf8"><code>items.yml</code></Text>.

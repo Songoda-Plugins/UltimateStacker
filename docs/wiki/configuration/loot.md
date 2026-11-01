@@ -8,7 +8,7 @@ categoryOrder: 3
 
 # Custom mob loot
 
-UltimateStacker can use custom loot for supported mob types. Per-mob custom loot switches are stored in <Text color="#38bdf8"><code>mobs.yml</code></Text>; loot definitions are stored in the plugin's loot table configuration. Use <Text color="#38bdf8"><code>/ultimatestacker loot</code></Text> to open the editor, or <Text color="#38bdf8"><code>/ultimatestacker loot &lt;type&gt;</code></Text> to select a type directly.
+UltimateStacker can use custom loot for supported mob types. Per-mob custom loot switches are stored in <Text color="#38bdf8"><code>mobs.yml</code></Text>; loot definitions are stored in the <Text color="#38bdf8"><code>LootTables</code></Text> directory. Use <Text color="#38bdf8"><code>/ultimatestacker loot</code></Text> to open the editor, or <Text color="#38bdf8"><code>/ultimatestacker loot &lt;type&gt;</code></Text> to select a type directly.
 
 The editor lets an administrator browse mob loot and edit tables in game. Loot behavior for stacked kills also depends on mob stacking settings such as rerolling custom drops and whole-stack death handling.
 
