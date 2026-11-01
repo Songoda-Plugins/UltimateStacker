@@ -63,6 +63,8 @@ public class BlockConfig {
     @Comment({"Behavior when a player sneak-breaks a stacked block", "Options:",
             "  DROP_ALL - Drops all blocks in the stack",
             "  DROP_ONE - Drops one block from the stack",
+            "  FILL_INVENTORY - Removes only as many blocks as fit in the player's inventory",
+            "  DIRECT_GIVE - Gives removed blocks to the player and drops any overflow",
     })
     @Key("Modules.Blocks.Sneak Break Behavior")
     @NewLineAfter

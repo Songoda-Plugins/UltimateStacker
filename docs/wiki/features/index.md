@@ -18,6 +18,10 @@ UltimateStacker offers five independently configurable stacking modules. Each mo
 | Spawners | Tracks stacks of spawners and their entity types. | Pickup and explosion drops, custom entities, type behavior, optional upgrades, and recipes. |
 | Experience | Merges nearby experience orbs. | Merge radius, maximum value, and disabled worlds. |
 
+## Item pickup
+
+Player inventories and hoppers collect the stored quantity of a dropped item stack through shared transfer logic. A destination accepts as much as fits; any remainder stays on the dropped entity. One hopper pickup event can collect multiple inventory slots from that one dropped stack. See the [stacked item transfer API](../item-transfer-api.md) for Bukkit inventory and custom storage integrations.
+
 ## Mob loot
 
 Custom loot tables can be configured and edited through the in-game loot editor. Table entries support conditions and functions. Review the [loot guide](../configuration/loot.md) before changing the defaults.

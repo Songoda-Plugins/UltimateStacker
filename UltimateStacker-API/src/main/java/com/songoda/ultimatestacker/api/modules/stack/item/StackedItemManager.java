@@ -69,6 +69,36 @@ public interface StackedItemManager extends Module {
     @NotNull StackedItem createStackedItem(@NotNull Item item);
 
     /**
+     * Transfers as much of one dropped stack as fits into a Bukkit inventory.
+     *
+     * <p>Uses the live entity's stored amount, preserves original item metadata, and leaves any
+     * unaccepted quantity on the source. Both objects must be owned by the calling thread.
+     * Inventories whose owner cannot be established must use an explicit destination adapter.
+     * This method does not dispatch or cancel a Bukkit pickup event; integrations calling it
+     * from an event must cancel vanilla pickup before invoking it.</p>
+     *
+     * @param inventory destination inventory
+     * @param source live dropped stack to transfer
+     * @return accepted and remaining quantities and the reason insertion stopped
+     */
+    @NotNull StackedItemTransferResult transferTo(@NotNull Inventory inventory, @NotNull StackedItem source);
+
+    /**
+     * Transfers as much of one dropped stack as a custom synchronous destination accepts.
+     *
+     * <p>The source must be owned by the current thread and the destination must explicitly
+     * confirm safe access. Insertion is split into normal-sized batches. Each accepted batch is
+     * committed before another is offered. Recursive transfers of the same entity are rejected.
+     * A destination exception stops insertion and preserves all earlier accepted batches.
+     * Custom storage must honor {@link StackedItemDestination}'s atomic insertion contract.</p>
+     *
+     * @param destination custom storage adapter
+     * @param source live dropped stack to transfer
+     * @return accepted and remaining quantities and the reason insertion stopped
+     */
+    @NotNull StackedItemTransferResult transferTo(@NotNull StackedItemDestination destination, @NotNull StackedItem source);
+
+    /**
      * Handles item pickup by an entity.
      *
      * @param livingEntity entity attempting to pick up the item

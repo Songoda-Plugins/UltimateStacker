@@ -8,6 +8,7 @@ import com.songoda.ultimatestacker.config.ItemConfig;
 import com.songoda.ultimatestacker.config.ItemsConfig;
 import com.songoda.ultimatestacker.config.item.ItemSetting;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
 import net.vortexdevelopment.vinject.annotation.Inject;
 import org.bukkit.Material;
 import org.bukkit.entity.Item;
@@ -46,12 +47,25 @@ public class ItemNameFormatter {
         // Get item type name (can be String or Component)
         Object typeValue = getItemTypeComponent(itemStack);
 
-        List<MiniMessagePlaceholder> placeholders = Lang.createPlaceholders(
-                new MiniMessagePlaceholder("amount", amount),
-                MiniMessagePlaceholder.of("type", typeValue)
-        );
+        String typePlaceholder = "ultimatestacker-item-type";
+        List<MiniMessagePlaceholder> placeholders = Lang.createPlaceholders(new MiniMessagePlaceholder("amount", amount));
+        Component itemName = null;
+        if (typeValue instanceof Component component) {
+            format = format.replace("<type>", typePlaceholder);
+            placeholders.add(new MiniMessagePlaceholder(typePlaceholder, typePlaceholder));
+            itemName = component;
+        } else {
+            placeholders.add(MiniMessagePlaceholder.of("type", typeValue));
+        }
 
-        return AdventureUtils.formatComponent(format, placeholders);
+        Component formatted = AdventureUtils.formatComponent(format, placeholders);
+        if (itemName != null) {
+            formatted = formatted.replaceText(TextReplacementConfig.builder()
+                    .matchLiteral(typePlaceholder)
+                    .replacement(itemName)
+                    .build());
+        }
+        return formatted;
     }
 
     public void applyStackedName(StackedItem stackedItem) {
@@ -86,6 +100,9 @@ public class ItemNameFormatter {
         // Check for custom name from NBT/model data
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
+            if (meta.hasDisplayName()) {
+                return meta.displayName();
+            }
             if (AdventureUtils.hasItemName(meta)) {
                 Component itemName = AdventureUtils.getItemName(meta);
                 if (itemName != null) {

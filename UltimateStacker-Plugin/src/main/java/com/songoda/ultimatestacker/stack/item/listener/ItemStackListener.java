@@ -29,6 +29,9 @@ public class ItemStackListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onItemPickup(EntityPickupItemEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
         Item item = event.getItem();
         if (!canHandleItemPickup(event.getEntity(), item)) {
             // Ownership must be established before reading PDC or allowing vanilla pickup.
@@ -39,12 +42,15 @@ public class ItemStackListener implements Listener {
             return;
         }
         // Custom transfer via addItem; vanilla pickup must be cancelled or the same items are granted twice.
-        itemStackerService.handleItemPickup(event.getEntity(), item);
         event.setCancelled(true);
+        itemStackerService.handleItemPickup(event.getEntity(), item);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHopperPickup(InventoryPickupItemEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
         Item item = event.getItem();
         if (!canHandleItemPickup(event.getInventory(), item)) {
             event.setCancelled(true);
@@ -53,8 +59,8 @@ public class ItemStackListener implements Listener {
         if (itemStackerService.getStackedItem(item) == null) {
             return;
         }
-        itemStackerService.handleItemPickup(event.getInventory(), item);
         event.setCancelled(true);
+        itemStackerService.handleItemPickup(event.getInventory(), item);
     }
 
     public boolean canHandleItemPickup(org.bukkit.entity.LivingEntity livingEntity, Item item) {

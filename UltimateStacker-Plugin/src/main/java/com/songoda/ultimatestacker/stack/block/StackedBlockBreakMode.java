@@ -4,6 +4,7 @@ package com.songoda.ultimatestacker.stack.block;
 public enum StackedBlockBreakMode {
 
     DROP_ALL,
+    DROP_ONE,
     FILL_INVENTORY,
     DIRECT_GIVE;
 }

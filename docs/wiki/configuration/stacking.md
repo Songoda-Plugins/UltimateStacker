@@ -22,7 +22,9 @@ Item overrides are stored in <Text color="#38bdf8"><code>items.yml</code></Text>
 
 ## Blocks
 
-Configure <Text color="#38bdf8"><code>Modules.Blocks.Allowed Blocks</code></Text> as a list of block materials. An empty list allows all blocks. Hologram formats use <Text color="#38bdf8"><code>&lt;block-name&gt;</code></Text> and <Text color="#38bdf8"><code>&lt;amount&gt;</code></Text>. <Text color="#38bdf8"><code>Sneak Break Behavior</code></Text> selects <Text color="#38bdf8"><code>DROP_ALL</code></Text> or <Text color="#38bdf8"><code>DROP_ONE</code></Text>; <Text color="#38bdf8"><code>Max Removable</code></Text> limits a single sneak-break, with zero or a negative value meaning no limit.
+Configure <Text color="#38bdf8"><code>Modules.Blocks.Allowed Blocks</code></Text> as a list of block materials. An empty list allows all blocks. Hologram formats use <Text color="#38bdf8"><code>&lt;block-name&gt;</code></Text> and <Text color="#38bdf8"><code>&lt;amount&gt;</code></Text>.
+
+Set <Text color="#38bdf8"><code>Modules.Blocks.Sneak Break Behavior</code></Text> to <Text color="#38bdf8"><code>DROP_ONE</code></Text> to remove exactly one block per sneak-break. <Text color="#38bdf8"><code>DROP_ALL</code></Text> removes blocks up to <Text color="#38bdf8"><code>Max Removable</code></Text>, with zero or a negative limit allowing the entire stack. <Text color="#38bdf8"><code>FILL_INVENTORY</code></Text> also limits removal to available inventory space, while <Text color="#38bdf8"><code>DIRECT_GIVE</code></Text> gives the removed blocks directly and drops any overflow. Both inventory modes respect <Text color="#38bdf8"><code>Max Removable</code></Text>.
 
 ## Experience
 

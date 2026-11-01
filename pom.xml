@@ -16,13 +16,19 @@
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <songoda.core.version>5.0.4-SNAPSHOT</songoda.core.version>
         <adventure.version>4.25.0</adventure.version>
         <bukkit.api.version>1.18.2-R0.1-SNAPSHOT</bukkit.api.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.songoda</groupId>
+                <artifactId>SongodaPluginBOM</artifactId>
+                <version>1.0.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>net.kyori</groupId>
                 <artifactId>adventure-bom</artifactId>

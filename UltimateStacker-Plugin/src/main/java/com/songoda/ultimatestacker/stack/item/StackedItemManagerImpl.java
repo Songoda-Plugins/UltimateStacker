@@ -1,10 +1,14 @@
 package com.songoda.ultimatestacker.stack.item;
 
 import com.songoda.core.compatibility.folia.SchedulerUtils;
+import com.songoda.core.SongodaPlugin;
 import com.songoda.ultimatestacker.api.common.Keys;
 import com.songoda.ultimatestacker.api.event.item.StackedItemSpawnEvent;
 import com.songoda.ultimatestacker.api.modules.stack.item.StackedItem;
 import com.songoda.ultimatestacker.api.modules.stack.item.StackedItemManager;
+import com.songoda.ultimatestacker.api.modules.stack.item.StackedItemDestination;
+import com.songoda.ultimatestacker.api.modules.stack.item.StackedItemTransferResult;
+import com.songoda.ultimatestacker.api.modules.stack.item.StackedItemTransferResult.Status;
 import com.songoda.ultimatestacker.config.ItemConfig;
 import com.songoda.ultimatestacker.config.ItemsConfig;
 import com.songoda.ultimatestacker.config.item.ItemSetting;
@@ -26,8 +30,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
-import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.logging.Level;
 
 import static com.songoda.core.compatibility.folia.SchedulerUtils.isOwnedByCurrentRegion;
 
@@ -182,24 +187,97 @@ public class StackedItemManagerImpl implements StackedItemManager {
             return;
         }
 
-        StackedItemImpl stackedItem = (StackedItemImpl) getStackedItem(item);
+        StackedItem stackedItem = getStackedItem(item);
         if (stackedItem == null) {
             return;
         }
+        transferTo(inventory, stackedItem);
+    }
 
-        // takeOneStackInternal does not set the meta, need to do it afterwards
-        while (!stackedItem.getAmount().equals(BigInteger.ZERO)) {
-            // Do not save here, only after the loop
-            Map<Integer, ItemStack> remaining = inventory.addItem(stackedItem.takeOneStackInternal());
-            if (!remaining.isEmpty()) {
-                // Put back the leftover items, should be only one entry
-                for (ItemStack leftover : remaining.values()) {
-                    stackedItem.addAmount(BigInteger.valueOf(leftover.getAmount()));
-                    return; // Return because addAmount triggers save and update name
+    @Override
+    public @NotNull StackedItemTransferResult transferTo(@NotNull Inventory inventory, @NotNull StackedItem source) {
+        Objects.requireNonNull(inventory, "inventory cannot be null");
+        return transferTo(new BukkitStackedItemDestination(inventory), source);
+    }
+
+    @Override
+    public @NotNull StackedItemTransferResult transferTo(@NotNull StackedItemDestination destination, @NotNull StackedItem source) {
+        Objects.requireNonNull(destination, "destination cannot be null");
+        Objects.requireNonNull(source, "source cannot be null");
+        Item item;
+        try {
+            item = source.getItem();
+        } catch (IllegalStateException exception) {
+            return new StackedItemTransferResult(BigInteger.ZERO, BigInteger.ZERO, Status.REJECTED);
+        }
+        if (!isOwnedByCurrentRegion(item)) {
+            return new StackedItemTransferResult(BigInteger.ZERO, BigInteger.ZERO, Status.REJECTED);
+        }
+        if (!item.isValid() || !isStackedItem(item)) {
+            return new StackedItemTransferResult(BigInteger.ZERO, BigInteger.ZERO, Status.REJECTED);
+        }
+        StackedItemImpl current = new StackedItemImpl(item, itemNameFormatter);
+        BigInteger amount = current.getAmount();
+        UUID id = item.getUniqueId();
+        if (amount.signum() <= 0 || ItemTransferGuard.isQuarantined(item) || !ItemTransferGuard.begin(id)) {
+            return new StackedItemTransferResult(BigInteger.ZERO, amount, Status.REJECTED);
+        }
+        try {
+            return transferGuarded(destination, current, amount);
+        } finally {
+            ItemTransferGuard.end(id);
+        }
+    }
+
+    private StackedItemTransferResult transferGuarded(StackedItemDestination destination, StackedItemImpl source, BigInteger initialAmount) {
+        BigInteger remaining = initialAmount;
+        BigInteger transferred = BigInteger.ZERO;
+        try {
+            if (!destination.isSafeOnCurrentThread()) {
+                return new StackedItemTransferResult(transferred, remaining, Status.REJECTED);
+            }
+            ItemStack prototype = source.getItemStack();
+            int maximum = prototype.getMaxStackSize();
+            if (maximum <= 0) {
+                return new StackedItemTransferResult(transferred, remaining, Status.REJECTED);
+            }
+            while (remaining.signum() > 0) {
+                int offered = remaining.min(BigInteger.valueOf(maximum)).intValueExact();
+                ItemStack batch = prototype.clone();
+                batch.setAmount(offered);
+                int accepted = destination.insert(batch);
+                if (accepted < 0 || accepted > offered) {
+                    ItemTransferGuard.quarantine(source.getItem());
+                    throw new IllegalStateException("Destination accepted " + accepted + " items from an offer of " + offered);
+                }
+                if (accepted > 0) {
+                    remaining = remaining.subtract(BigInteger.valueOf(accepted));
+                    transferred = transferred.add(BigInteger.valueOf(accepted));
+                    try {
+                        source.persistAmount(remaining);
+                    } catch (RuntimeException exception) {
+                        ItemTransferGuard.quarantine(source.getItem());
+                        throw exception;
+                    }
+                }
+                if (accepted < offered) {
+                    break;
                 }
             }
+            Status status = remaining.signum() == 0 ? Status.COMPLETE : transferred.signum() == 0 ? Status.NO_SPACE : Status.PARTIAL;
+            return new StackedItemTransferResult(transferred, remaining, status);
+        } catch (RuntimeException exception) {
+            if (exception instanceof BukkitStackedItemDestination.UncertainInsertionException) {
+                ItemTransferGuard.quarantine(source.getItem());
+            }
+            SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                    "Stacked item destination failed for " + source.getItem().getUniqueId() + ". Transfer stopped; adapters must insert atomically.", exception);
+            return new StackedItemTransferResult(transferred, remaining, Status.DESTINATION_ERROR);
+        } finally {
+            if (transferred.signum() > 0 && remaining.signum() > 0) {
+                source.refreshName();
+            }
         }
-        stackedItem.setAmount(stackedItem.getAmount()); // Trigger save and update name
     }
 
     public boolean canHandleItemPickup(@NotNull LivingEntity livingEntity, @NotNull Item item) {
@@ -224,15 +302,42 @@ public class StackedItemManagerImpl implements StackedItemManager {
             return; // Should not happen, but just in case
         }
 
-        // A mob can hold one item stack in its hand, so remove exactly the amount transferred.
-        ItemStack itemStack = stackedItem.takeOneStack();
-        equipment.setItemInMainHand(itemStack);
+        UUID id = item.getUniqueId();
+        if (!item.isValid() || ItemTransferGuard.isQuarantined(item) || !ItemTransferGuard.begin(id)) {
+            return;
+        }
+        try {
+            StackedItemImpl current = new StackedItemImpl(item, itemNameFormatter);
+            BigInteger amount = current.getAmount();
+            if (amount.signum() <= 0) {
+                return;
+            }
+            BigInteger accepted = amount.min(current.getMaxStackSize());
+            ItemStack itemStack = current.getItemStack();
+            itemStack.setAmount(accepted.intValueExact());
+            equipment.setItemInMainHand(itemStack);
+            try {
+                current.persistAmount(amount.subtract(accepted));
+            } catch (RuntimeException exception) {
+                ItemTransferGuard.quarantine(item);
+                throw exception;
+            }
+            current.refreshName();
+        } finally {
+            ItemTransferGuard.end(id);
+        }
     }
 
     public boolean handleItemMerge(@NotNull Item from, @NotNull Item to) {
         Objects.requireNonNull(from, "from item cannot be null");
         Objects.requireNonNull(to, "to item cannot be null");
         if (!isOwnedByCurrentRegion(from) || !isOwnedByCurrentRegion(to)) {
+            return false;
+        }
+        if (ItemTransferGuard.isActive(from.getUniqueId()) || ItemTransferGuard.isActive(to.getUniqueId())) {
+            return false;
+        }
+        if (ItemTransferGuard.isQuarantined(from) || ItemTransferGuard.isQuarantined(to)) {
             return false;
         }
 

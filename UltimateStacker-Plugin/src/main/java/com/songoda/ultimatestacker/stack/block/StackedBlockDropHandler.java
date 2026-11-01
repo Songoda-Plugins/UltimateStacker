@@ -30,10 +30,6 @@ public final class StackedBlockDropHandler {
             return;
         }
 
-        BigInteger amount = stackedBlock.getAmount();
-        if (blockConfig.getMaxRemovable() > 0) {
-            amount = amount.min(BigInteger.valueOf(blockConfig.getMaxRemovable()));
-        }
         String material = stackedBlock.getMaterial();
         ItemStack itemPrototype = manager.createItemStack(material, 1);
         if (itemPrototype == null) {
@@ -44,6 +40,7 @@ public final class StackedBlockDropHandler {
         if (behavior == null) {
             behavior = StackedBlockBreakMode.DROP_ALL;
         }
+        BigInteger amount = getRemovableAmount(stackedBlock.getAmount(), blockConfig.getMaxRemovable(), behavior);
         if (behavior == StackedBlockBreakMode.FILL_INVENTORY) {
             amount = getAvailableInventoryCapacity(player, itemPrototype, amount);
             if (amount.signum() == 0) {
@@ -67,12 +64,19 @@ public final class StackedBlockDropHandler {
 
         // Handle drops based on config
         switch (behavior) {
-            case DROP_ALL -> dropAll(player, block, material, amount, maxStackSize, manager);
+            case DROP_ALL, DROP_ONE -> dropAll(player, block, material, amount, maxStackSize, manager);
             case FILL_INVENTORY -> fillInventory(player, block, material, amount, maxStackSize, false, manager);
             case DIRECT_GIVE -> fillInventory(player, block, material, amount, maxStackSize, true, manager);
         }
 
         Lang.send(player, "Blocks.Stack Broken", new MiniMessagePlaceholder("amount", amount.toString()));
+    }
+
+    static BigInteger getRemovableAmount(BigInteger stackAmount, int maxRemovable, StackedBlockBreakMode behavior) {
+        if (behavior == StackedBlockBreakMode.DROP_ONE) {
+            return stackAmount.min(BigInteger.ONE);
+        }
+        return maxRemovable > 0 ? stackAmount.min(BigInteger.valueOf(maxRemovable)) : stackAmount;
     }
 
     public static BigInteger getAvailableInventoryCapacity(Player player, ItemStack itemPrototype, BigInteger limit) {

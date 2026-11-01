@@ -40,7 +40,6 @@
         <dependency>
             <groupId>com.songoda</groupId>
             <artifactId>SongodaCore</artifactId>
-            <version>${songoda.core.version}</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>

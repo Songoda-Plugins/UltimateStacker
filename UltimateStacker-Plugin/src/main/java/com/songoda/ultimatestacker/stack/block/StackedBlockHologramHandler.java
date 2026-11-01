@@ -50,6 +50,7 @@ public final class StackedBlockHologramHandler {
 
         HologramManager.createHologram(hologram);
         stackedBlock.setHologram(hologram);
+        hologram.updatePlaceholders(true);
 
         return hologram;
     }
