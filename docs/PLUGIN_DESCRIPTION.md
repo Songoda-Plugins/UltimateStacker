@@ -1,6 +1,6 @@
 ## UltimateStacker: Minecraft mob, item, and spawner stacking
 
-UltimateStacker is a Minecraft stacking plugin for mobs, dropped items, blocks, spawners, and experience orbs. Enable each module independently, then set the limits, drops, and display options that fit your survival, SkyBlock, or economy server.
+UltimateStacker is a Minecraft mob stacking plugin that can also stack dropped items, blocks, spawners, and experience orbs. Enable each module independently, then set the limits, drops, and display options that fit your survival, SkyBlock, or economy server.
 
 ## Stacking built around your server
 
