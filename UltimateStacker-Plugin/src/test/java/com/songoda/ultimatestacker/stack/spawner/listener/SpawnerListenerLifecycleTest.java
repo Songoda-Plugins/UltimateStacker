@@ -31,6 +31,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -75,7 +76,7 @@ public class SpawnerListenerLifecycleTest {
         BlockPlaceEvent event = placementEvent();
         StackedSpawner spawner = placedSpawner();
 
-        schedulePlacementCleanup(listener(new SpawnerConfig()), event, spawner);
+        schedulePlacementCleanup(listener(createUnwiredFixture(SpawnerConfig.class)), event, spawner);
 
         assertNull(manager.deletedSpawner);
         event.setCancelled(true);
@@ -85,7 +86,7 @@ public class SpawnerListenerLifecycleTest {
 
     @Test
     public void successfulPlacementKeepsItsSpawnerRecord() throws ReflectiveOperationException {
-        schedulePlacementCleanup(listener(new SpawnerConfig()), placementEvent(), placedSpawner());
+        schedulePlacementCleanup(listener(createUnwiredFixture(SpawnerConfig.class)), placementEvent(), placedSpawner());
 
         runScheduledTask();
 
@@ -96,7 +97,7 @@ public class SpawnerListenerLifecycleTest {
     public void placementThatIsUncancelledBeforeCompletionKeepsItsSpawnerRecord() throws ReflectiveOperationException {
         BlockPlaceEvent event = placementEvent();
         event.setCancelled(true);
-        schedulePlacementCleanup(listener(new SpawnerConfig()), event, placedSpawner());
+        schedulePlacementCleanup(listener(createUnwiredFixture(SpawnerConfig.class)), event, placedSpawner());
 
         event.setCancelled(false);
         runScheduledTask();
@@ -110,7 +111,7 @@ public class SpawnerListenerLifecycleTest {
         Block foreignBlock = inaccessible(Block.class);
         EntityExplodeEvent event = explosionEvent(foreignBlock);
 
-        listener(new SpawnerConfig()).onSpawnerExplosion(event);
+        listener(createUnwiredFixture(SpawnerConfig.class)).onSpawnerExplosion(event);
 
         assertTrue(event.blockList().isEmpty());
         assertTrue(scheduledTasks.isEmpty());
@@ -119,7 +120,7 @@ public class SpawnerListenerLifecycleTest {
     @Test
     public void explosionProtectionDoesNotReadForeignBlockType() throws ReflectiveOperationException {
         primaryThread = false;
-        SpawnerConfig config = new SpawnerConfig();
+        SpawnerConfig config = createUnwiredFixture(SpawnerConfig.class);
         setField(config, "preventSpawnersFromExploding", true);
         EntityExplodeEvent event = explosionEvent(inaccessible(Block.class));
 
@@ -131,7 +132,7 @@ public class SpawnerListenerLifecycleTest {
 
     @Test
     public void explosionProtectionKeepsOwnedSpawnersWithoutReadingTheirState() throws ReflectiveOperationException {
-        SpawnerConfig config = new SpawnerConfig();
+        SpawnerConfig config = createUnwiredFixture(SpawnerConfig.class);
         setField(config, "preventSpawnersFromExploding", true);
         Location location = location();
         Block block = proxy(Block.class, (instance, method, arguments) -> switch (method.getName()) {
@@ -175,7 +176,7 @@ public class SpawnerListenerLifecycleTest {
             default -> throw new AssertionError("Unexpected exploding block access: " + method.getName());
         });
         List<EntityType> droppedTypes = new ArrayList<>();
-        SpawnerListener listener = listener(new SpawnerConfig());
+        SpawnerListener listener = listener(createUnwiredFixture(SpawnerConfig.class));
         setField(listener, "spawnerItemHandler", new SpawnerItemHandler() {
             @Override
             public ItemStack createSpawnerItem(EntityType type, BigInteger amount) {

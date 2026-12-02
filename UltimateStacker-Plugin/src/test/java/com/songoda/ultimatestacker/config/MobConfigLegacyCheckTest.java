@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.lang.reflect.Field;
 import java.util.List;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertTrue;
 
 public class MobConfigLegacyCheckTest {
@@ -17,7 +18,7 @@ public class MobConfigLegacyCheckTest {
 
     @Test
     public void mapsLegacyStackCheckNamesToCurrentChecks() throws Exception {
-        MobConfig config = new MobConfig();
+        MobConfig config = createUnwiredFixture(MobConfig.class);
         set(config, "activeChecks", List.of("IS_TAMED", "ANIMAL_OWNER", "SHEEP_COLOR", "HORSE_STYLE", "AGE"));
 
         config.init();
@@ -27,7 +28,7 @@ public class MobConfigLegacyCheckTest {
 
     @Test
     public void acceptsLegacySplitCheckNamesCaseInsensitively() throws Exception {
-        MobConfig config = new MobConfig();
+        MobConfig config = createUnwiredFixture(MobConfig.class);
         set(config, "splitChecks", List.of("SHEEP_SHEAR", "MUSHROOM_SHEAR", "SNOWMAN_DERP"));
 
         config.init();

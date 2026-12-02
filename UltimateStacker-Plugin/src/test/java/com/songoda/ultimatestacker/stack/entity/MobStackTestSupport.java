@@ -39,11 +39,13 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
+
 public class MobStackTestSupport {
 
-    protected final MobConfig config = new MobConfig();
-    protected final MobsConfig mobsConfig = new MobsConfig();
-    protected final StackedEntityManagerImpl manager = new StackedEntityManagerImpl();
+    protected final MobConfig config = createUnwiredFixture(MobConfig.class);
+    protected final MobsConfig mobsConfig = createUnwiredFixture(MobsConfig.class);
+    protected final StackedEntityManagerImpl manager = createUnwiredFixture(StackedEntityManagerImpl.class);
     protected final List<Mob> mobs = new ArrayList<>();
     protected Consumer<MobStackEvent> onMerge = event -> { };
     protected boolean primaryThread = true;
@@ -108,7 +110,7 @@ public class MobStackTestSupport {
         set(MobConfig.class, config, "activeChecks", List.of());
         set(StackedEntityManagerImpl.class, manager, "mobConfig", config);
         set(StackedEntityManagerImpl.class, manager, "mobsConfig", mobsConfig);
-        set(StackedEntityManagerImpl.class, manager, "spawnerConfig", new SpawnerConfig());
+        set(StackedEntityManagerImpl.class, manager, "spawnerConfig", createUnwiredFixture(SpawnerConfig.class));
     }
 
     @After

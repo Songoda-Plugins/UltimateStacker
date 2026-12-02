@@ -16,6 +16,7 @@ import org.junit.Test;
 import java.math.BigInteger;
 import java.util.List;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
@@ -249,7 +250,7 @@ public class StackedEntityMergeSafetyTest extends MobStackTestSupport {
             }
         };
         set(StackedEntityManagerImpl.class, rejecting, "mobConfig", config);
-        set(StackedEntityManagerImpl.class, rejecting, "spawnerConfig", new SpawnerConfig());
+        set(StackedEntityManagerImpl.class, rejecting, "spawnerConfig", createUnwiredFixture(SpawnerConfig.class));
         try {
             rejecting.takeAndSpawn(new StackedEntityImpl(source.entity), BigInteger.ONE, source.location);
             fail("Expected split preparation failure");

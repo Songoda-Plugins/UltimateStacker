@@ -46,6 +46,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -141,13 +142,13 @@ public class StackLocationStartupTest {
         field(SongodaPlugin.class, "instance").set(null, plugin);
 
         if (kind == Kind.BLOCK) {
-            manager = new StackedBlockManagerImpl();
-            config = new BlockConfig();
+            manager = createUnwiredFixture(StackedBlockManagerImpl.class);
+            config = createUnwiredFixture(BlockConfig.class);
             field(manager.getClass(), "blockConfig").set(manager, config);
             field(manager.getClass(), "blockRepository").set(manager, proxy(StackedBlockRepository.class, this::repositoryCall));
         } else {
-            manager = new StackedSpawnerManagerImpl();
-            config = new SpawnerConfig();
+            manager = createUnwiredFixture(StackedSpawnerManagerImpl.class);
+            config = createUnwiredFixture(SpawnerConfig.class);
             field(manager.getClass(), "spawnerConfig").set(manager, config);
             field(manager.getClass(), "spawnerRepository").set(manager, proxy(SpawnerRepository.class, this::repositoryCall));
         }

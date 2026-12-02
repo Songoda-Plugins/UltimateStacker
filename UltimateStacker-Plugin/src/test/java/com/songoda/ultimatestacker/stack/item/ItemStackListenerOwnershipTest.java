@@ -21,6 +21,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayDeque;
 import java.util.Queue;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertTrue;
 
 public class ItemStackListenerOwnershipTest {
@@ -103,7 +104,7 @@ public class ItemStackListenerOwnershipTest {
         ItemStackListener listener = new ItemStackListener();
         Field manager = ItemStackListener.class.getDeclaredField("itemStackerService");
         manager.setAccessible(true);
-        manager.set(listener, new StackedItemManagerImpl());
+        manager.set(listener, createUnwiredFixture(StackedItemManagerImpl.class));
         return listener;
     }
 

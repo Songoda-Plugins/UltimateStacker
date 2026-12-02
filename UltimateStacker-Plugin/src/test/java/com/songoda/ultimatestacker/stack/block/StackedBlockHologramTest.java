@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 
@@ -92,7 +93,7 @@ public class StackedBlockHologramTest {
 
     @Test
     public void firstStackRendersAfterSpawnAndLaterMergesRefreshItsAmount() throws Exception {
-        BlockConfig config = new BlockConfig();
+        BlockConfig config = createUnwiredFixture(BlockConfig.class);
         field(BlockConfig.class, "hologramFormat").set(config, List.of("<block-name> x<amount>"));
         Location location = new Location(world, 8, 64, 8);
         StackedBlockImpl stack = new StackedBlockImpl(location, "IRON_BLOCK", BigInteger.TWO);

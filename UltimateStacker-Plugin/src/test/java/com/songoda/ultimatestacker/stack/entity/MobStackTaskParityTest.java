@@ -18,12 +18,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class MobStackTaskParityTest extends MobStackTestSupport {
 
-    private final MobStackTask task = new MobStackTask();
+    private final MobStackTask task = createUnwiredFixture(MobStackTask.class);
 
     @Before
     public void initializeTask() throws Exception {

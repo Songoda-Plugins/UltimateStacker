@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import java.math.BigInteger;
 
+import static com.songoda.ultimatestacker.fixture.UnwiredFixture.createUnwiredFixture;
 import static org.junit.Assert.assertEquals;
 
 public class StackedBlockBreakModeTest {
@@ -14,7 +15,7 @@ public class StackedBlockBreakModeTest {
     @Test
     public void reloadAcceptsDropOneAndLimitsRemovalToOneBlock() throws Exception {
         YamlConfig yaml = YamlConfig.load("Modules:\n  Blocks:\n    Sneak Break Behavior: DROP_ONE\n    Max Removable: 64\n");
-        BlockConfig config = new BlockConfig();
+        BlockConfig config = createUnwiredFixture(BlockConfig.class);
         ConfigurationValueConverter converter = new ConfigurationValueConverter(type -> type.getDeclaredConstructor().newInstance());
 
         converter.mapToInstance(yaml, config, BlockConfig.class, "");
