@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.songoda</groupId>
     <artifactId>UltimateStacker</artifactId>
-    <version>3.0.0</version>
+    <version>5.0.0</version>
     <packaging>pom</packaging>
     <modules>
         <module>UltimateStacker-Plugin</module>
@@ -16,13 +16,19 @@
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <songoda.core.version>5.0.0-SNAPSHOT</songoda.core.version>
         <adventure.version>4.25.0</adventure.version>
         <bukkit.api.version>1.18.2-R0.1-SNAPSHOT</bukkit.api.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.songoda</groupId>
+                <artifactId>SongodaPluginBOM</artifactId>
+                <version>1.0.0-SNAPSHOT</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>net.kyori</groupId>
                 <artifactId>adventure-bom</artifactId>
@@ -34,6 +40,11 @@
     </dependencyManagement>
 
     <repositories>
+        <repository>
+            <id>songoda-repo</id>
+            <url>https://repo.songoda-reborn.com/repository/maven-public/</url>
+        </repository>
+
         <repository>
             <id>vortex-repo</id>
             <url>https://repo.vortexdevelopment.net/repository/maven-public/</url>
@@ -76,7 +87,7 @@
         </developer>
     </developers>
 
-    
+
     <pluginRepositories>
         <pluginRepository>
             <id>vortex-repo</id>

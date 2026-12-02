@@ -1,31 +1,88 @@
-title: "Spawner Upgrades"
-rows: 4
-size: 36
-
-# Fill patterns
-fills:
-  border:
-    material: "BLACK_STAINED_GLASS_PANE"
-    slots: [0,1,2,3,4,5,6,7,8,9,17,18,26,27,35]
-
-# Item positions
-items:
-  stack-amount:
-    slot: 4
-    material: "SPAWNER"
-  
-  upgrade-spawn-rate:
-    slot: 11
-    material: "CLOCK"
-  
-  upgrade-max-entities:
-    slot: 13
-    material: "ZOMBIE_HEAD"
-  
-  upgrade-spawn-range:
-    slot: 15
-    material: "COMPASS"
-  
-  upgrade-spawn-count:
-    slot: 22
-    material: "EGG"
+Title: "<gradient:#9200B7:#137FFF>Spawner Upgrades</gradient>"
+Rows: 4
+Filler:
+  Material: BLACK_STAINED_GLASS_PANE
+  Name: " "
+Items:
+  Stack Display:
+    X: 4
+    Y: 1
+    Material: SPAWNER
+    Off Material: SPAWNER
+    Name: "<primary-color>Stack: <secondary-color><amount>"
+    Lore: [ ]
+    Action: NONE
+    Left Action: NONE
+    Right Action: NONE
+    Condition: ALWAYS
+  Spawn Rate:
+    X: 2
+    Y: 1
+    Material: CLOCK
+    Off Material: BARRIER
+    Name: "<primary-color>Upgrade Spawn Rate"
+    Lore:
+      - "<primary-color>Level: <secondary-color><level>/<max>"
+      - "<primary-color>Cost: <secondary-color><cost>"
+      - ""
+      - "<primary-color>Click to upgrade"
+    Action: "UPGRADE:spawn-rate"
+    Left Action: NONE
+    Right Action: NONE
+    Condition: MAX_LEVEL
+  Max Entities:
+    X: 4
+    Y: 1
+    Material: ZOMBIE_HEAD
+    Off Material: BARRIER
+    Name: "<primary-color>Upgrade Max Entities"
+    Lore:
+      - "<primary-color>Level: <secondary-color><level>/<max>"
+      - "<primary-color>Cost: <secondary-color><cost>"
+      - ""
+      - "<primary-color>Click to upgrade"
+    Action: "UPGRADE:max-entities"
+    Left Action: NONE
+    Right Action: NONE
+    Condition: MAX_LEVEL
+  Spawn Range:
+    X: 6
+    Y: 1
+    Material: COMPASS
+    Off Material: BARRIER
+    Name: "<primary-color>Upgrade Spawn Range"
+    Lore:
+      - "<primary-color>Level: <secondary-color><level>/<max>"
+      - "<primary-color>Cost: <secondary-color><cost>"
+      - ""
+      - "<primary-color>Click to upgrade"
+    Action: "UPGRADE:spawn-range"
+    Left Action: NONE
+    Right Action: NONE
+    Condition: MAX_LEVEL
+  Spawn Count:
+    X: 4
+    Y: 2
+    Material: EGG
+    Off Material: BARRIER
+    Name: "<primary-color>Upgrade Spawn Count"
+    Lore:
+      - "<primary-color>Level: <secondary-color><level>/<max>"
+      - "<primary-color>Cost: <secondary-color><cost>"
+      - ""
+      - "<primary-color>Click to upgrade"
+    Action: "UPGRADE:spawn-count"
+    Left Action: NONE
+    Right Action: NONE
+    Condition: MAX_LEVEL
+  Close:
+    X: 4
+    Y: 3
+    Material: BARRIER
+    Off Material: BARRIER
+    Name: "<primary-color>Close"
+    Lore: [ ]
+    Action: CLOSE
+    Left Action: CLOSE
+    Right Action: CLOSE
+    Condition: ALWAYS

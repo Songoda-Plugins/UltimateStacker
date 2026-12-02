@@ -1,118 +1,127 @@
 package com.songoda.ultimatestacker.stack.block;
 
-import lombok.Data;
-import net.vortexdevelopment.vinject.annotation.database.CachedField;
-import net.vortexdevelopment.vinject.annotation.database.Column;
-import net.vortexdevelopment.vinject.annotation.database.Entity;
-import net.vortexdevelopment.vinject.annotation.database.Id;
-import net.vortexdevelopment.vinject.annotation.lifecycle.OnLoad;
-import net.vortexdevelopment.vinject.di.DependencyContainer;
+import com.songoda.core.compatibility.folia.SchedulerUtils;
 import com.songoda.core.text.hologram.Hologram;
 import com.songoda.ultimatestacker.api.modules.stack.block.StackedBlock;
-import com.songoda.ultimatestacker.api.modules.stack.block.StackedBlockManager;
+import com.songoda.ultimatestacker.database.entity.BlockStackData;
+import com.songoda.ultimatestacker.stack.ValidatedStackLocation;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.jetbrains.annotations.NotNull;
 
 import java.math.BigInteger;
+import java.util.Locale;
+import java.util.Objects;
 
-@Data
-@Entity(table = "blocks")
 public class StackedBlockImpl implements StackedBlock {
 
-    @Id
-    private BigInteger id;
-
-    @Column
-    private String material;
-
-    @Column
-    private Location location;
-
-    @Column(nullable = false)
-    private BigInteger amount = BigInteger.ONE;
-
-    private String displayName;
+    private final BlockStackData data;
+    private final ValidatedStackLocation location;
+    private final String displayName;
     private Hologram hologram;
 
-    public StackedBlockImpl() {
+    public StackedBlockImpl(BlockStackData data) {
+        this.data = Objects.requireNonNull(data, "Block stack data cannot be null");
+        this.location = new ValidatedStackLocation(data.getLocation());
+        data.setLocation(this.location.toLocation());
+        this.displayName = formatDisplayName();
     }
 
-    // Constructor for creating new stacks (without id)
     public StackedBlockImpl(Location location, Material material, BigInteger amount) {
-        this();
-        this.location = location;
-        this.material = material.name();
-        this.amount = amount;
-        init();
+        this(location, material.name(), amount);
     }
 
-    @OnLoad
-    private void init() {
+    public StackedBlockImpl(Location location, String material, BigInteger amount) {
+        this.data = new BlockStackData();
+        this.location = new ValidatedStackLocation(location);
+        data.setLocation(this.location.toLocation());
+        data.setMaterial(material);
+        data.setAmount(amount);
         this.displayName = formatDisplayName();
     }
 
     @Override
-    public Location getLocation() {
-        return new Location(location.getWorld(), location.getX(), location.getY(), location.getZ());
+    public @NotNull Location getLocation() {
+        return location.toLocation();
+    }
+
+    public BigInteger getId() {
+        return data.getId();
     }
 
     @Override
-    public BigInteger getAmount() {
-        return amount;
+    public @NotNull String getMaterial() {
+        return Objects.requireNonNull(data.getMaterial(), "Stacked block has no material");
     }
 
     @Override
-    @CachedField("amount")
-    public void setAmount(BigInteger amount) {
-        if (amount.compareTo(BigInteger.ZERO) < 0) {
-            throw new IllegalArgumentException("Amount cannot be negative");
-        }
-        if (amount.compareTo(BigInteger.ZERO) == 0) {
-            throw new IllegalArgumentException("Amount cannot be zero");
-        }
-        this.amount = amount;
+    public boolean isCustomBlock() {
+        String material = data.getMaterial();
+        return material != null && material.contains(":") && Material.matchMaterial(material) == null;
     }
 
     @Override
-    @CachedField("amount")
-    public void addAmount(BigInteger amountToAdd) {
-        if (amountToAdd.compareTo(BigInteger.ZERO) < 0) {
-            throw new IllegalArgumentException("Amount to add cannot be negative");
-        }
-        this.amount = this.amount.add(amountToAdd);
+    public @NotNull BigInteger getAmount() {
+        requireOwner();
+        return data.getAmount();
     }
 
     @Override
-    @CachedField("amount")
-    public void removeAmount(BigInteger amountToRemove) {
-        if (amountToRemove.compareTo(BigInteger.ZERO) < 0) {
-            throw new IllegalArgumentException("Amount to remove cannot be negative");
-        }
-        if (this.amount.subtract(amountToRemove).compareTo(BigInteger.ZERO) < 0) {
-            throw new IllegalArgumentException("Amount cannot be less than zero");
-        }
-        this.amount = this.amount.subtract(amountToRemove);
+    public void setAmount(@NotNull BigInteger amount) {
+        requireOwner();
+        data.setAmount(amount);
+    }
+
+    @Override
+    public void addAmount(@NotNull BigInteger amountToAdd) {
+        requireOwner();
+        data.addAmount(amountToAdd);
+    }
+
+    @Override
+    public void removeAmount(@NotNull BigInteger amountToRemove) {
+        requireOwner();
+        data.removeAmount(amountToRemove);
+    }
+
+    @Override
+    public @NotNull String getDisplayName() {
+        return displayName;
     }
 
     @Override
     public Hologram getHologram() {
-        return this.hologram;
+        requireOwner();
+        return hologram;
     }
 
-    @Override
-    public String getDisplayName() {
-        return displayName;
+    public void setHologram(Hologram hologram) {
+        requireOwner();
+        this.hologram = hologram;
+    }
+
+    BlockStackData getData() {
+        return data;
     }
 
     private String formatDisplayName() {
-        // Transform ITEM_NAME to Item Name
-        String name = material.toLowerCase().replace("_", " ");
+        String material = data.getMaterial();
+        if (material == null) {
+            return "";
+        }
+        String name = material.substring(material.indexOf(':') + 1)
+                .toLowerCase(Locale.ROOT).replace("_", " ").replace(':', ' ');
         String[] words = name.split(" ");
         StringBuilder formattedName = new StringBuilder();
         for (String word : words) {
-            formattedName.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1)).append(" ");
+            if (!word.isEmpty()) {
+                formattedName.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1)).append(' ');
+            }
         }
         return formattedName.toString().trim();
     }
-}
 
+    private void requireOwner() {
+        SchedulerUtils.requireOwnedByCurrentRegion(location.toLocation(), "Stacked block access");
+    }
+}

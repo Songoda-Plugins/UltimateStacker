@@ -1,18 +1,12 @@
 package com.songoda.ultimatestacker.converter;
 
-import org.bukkit.command.CommandSender;
+import java.util.Collection;
 
-public abstract class StackerConverter {
+public interface StackerConverter {
 
-    /**
-     * Gets the name of the plugin this converter is for.
-     * @return The plugin name
-     */
-    public abstract String getName();
+    String getName();
 
-    /**
-     * Executes the conversion process.
-     * @param sender The command sender initiating the conversion
-     */
-    public abstract void convert(CommandSender sender);
+    boolean isAvailable();
+
+    Collection<StackerSnapshot> getSnapshots() throws ReflectiveOperationException;
 }

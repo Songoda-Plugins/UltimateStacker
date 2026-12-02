@@ -1,6 +1,5 @@
 package com.songoda.ultimatestacker.api.event.plugin;
 
-import net.vortexdevelopment.vinject.di.DependencyRepository;
 import com.songoda.ultimatestacker.api.event.EventBase;
 import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.NotNull;
@@ -12,16 +11,26 @@ public class UltimateStackerLoadEvent extends EventBase {
 
     private static final HandlerList handlers = new HandlerList();
 
+    /**
+     * Creates the event.
+     */
     public UltimateStackerLoadEvent() {
-        DependencyRepository.getInstance().getEventManager().emitEvent("ultimatestacker.load");
     }
 
-    @Override
-    public @NotNull HandlerList getHandlers() {
+    /**
+     * Returns the static handler list for this event type.
+     *
+     * @return this event type's handler list
+     */
+    public static @NotNull HandlerList getHandlerList() {
         return handlers;
     }
 
-    public static HandlerList getHandlerList() {
+    /**
+     * Returns this event's Bukkit handler list.
+     */
+    @Override
+    public @NotNull HandlerList getHandlers() {
         return handlers;
     }
 }

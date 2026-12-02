@@ -1,0 +1,16 @@
+Main:
+  Stack Search Tick Speed: 3
+System:
+  Language Mode: en_US
+Entities:
+  Enabled: false
+  Search Radius: 7
+  Stack Whole Chunk Radius: 1
+  Name Format: "&f{TYPE} &6{AMT}x"
+Items:
+  Enabled: false
+Spawners:
+  Eggs Convert Spawners: true
+Modules:
+  Items:
+    Enabled: true

@@ -1,31 +1,46 @@
 package com.songoda.ultimatestacker.command;
 
-import net.vortexdevelopment.vinject.annotation.Inject;
 import com.songoda.core.command.CommandSuggester;
-import com.songoda.core.command.annotation.*;
+import com.songoda.core.command.annotation.BaseCommand;
+import com.songoda.core.command.annotation.Command;
+import com.songoda.core.command.annotation.Current;
+import com.songoda.core.command.annotation.Param;
+import com.songoda.core.command.annotation.Permission;
+import com.songoda.core.command.annotation.Sender;
+import com.songoda.core.command.annotation.SubCommand;
+import com.songoda.core.command.annotation.TabComplete;
+import com.songoda.core.compatibility.ServerProject;
+import com.songoda.core.compatibility.folia.SchedulerUtils;
 import com.songoda.core.text.MiniMessagePlaceholder;
 import com.songoda.core.text.lang.Lang;
 import com.songoda.ultimatestacker.UltimateStacker;
-import com.songoda.ultimatestacker.api.UltimateStackerApi;
+import com.songoda.ultimatestacker.api.modules.loot.LootManager;
 import com.songoda.ultimatestacker.api.modules.stack.entity.StackedEntityManager;
+import com.songoda.ultimatestacker.config.LootTablesConfig;
 import com.songoda.ultimatestacker.config.MobsConfig;
+import com.songoda.ultimatestacker.config.item.MobSetting;
+import com.songoda.ultimatestacker.converter.ConverterManager;
+import com.songoda.ultimatestacker.converter.StackerConverter;
 import com.songoda.ultimatestacker.stack.StackClearManager;
-import com.songoda.ultimatestacker.stack.entity.MobLootEditorGui;
-import com.songoda.ultimatestacker.api.common.Keys;
-import com.songoda.ultimatestacker.stack.entity.StackedEntityImpl;
-import com.songoda.ultimatestacker.stack.spawner.SpawnerItemHandler;
+import com.songoda.ultimatestacker.loot.gui.MobLootEditorGui;
+import com.songoda.ultimatestacker.stack.spawner.handler.SpawnerItemHandler;
+import com.songoda.ultimatestacker.stack.spawner.gui.SpawnerRecipeGui;
+import net.vortexdevelopment.vinject.annotation.Inject;
+import net.vortexdevelopment.vinject.di.ConfigurationContainer;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 
 @Command(value = "ultimatestacker", aliases = {"us", "stacker"})
 public class StackerCommand implements CommandSuggester {
@@ -43,7 +58,16 @@ public class StackerCommand implements CommandSuggester {
     private StackClearManager stackClearManager;
 
     @Inject
-    private com.songoda.ultimatestacker.converter.ConverterManager converterManager;
+    private SpawnerRecipeGui spawnerRecipeGui;
+
+    @Inject
+    private StackedEntityManager stackedEntityManager;
+
+    @Inject
+    private LootManager lootManager;
+
+    @Inject
+    private ConverterManager converterManager;
 
     @BaseCommand
     public void help(@Sender CommandSender sender) {
@@ -51,8 +75,11 @@ public class StackerCommand implements CommandSuggester {
         Lang.send(sender, "Commands.Help Loot");
         Lang.send(sender, "Commands.Help Give");
         Lang.send(sender, "Commands.Help Spawn");
+        Lang.send(sender, "Commands.Help Recipes");
+        Lang.send(sender, "Commands.Help Custom Loots");
         Lang.send(sender, "Commands.Help KillAll");
         Lang.send(sender, "Commands.Help Options");
+        Lang.send(sender, "Commands.Help Convert");
     }
 
     @SubCommand("options")
@@ -70,8 +97,7 @@ public class StackerCommand implements CommandSuggester {
         } else if (key.equals("stacking_checks")) {
             StackerConfigOptions.sendStackingChecks(sender);
         } else {
-            Lang.send(sender, "Commands.Options Unknown",
-                    new MiniMessagePlaceholder("usage", "/ultimatestacker options <stack_instakill|stacking_checks>"));
+            Lang.send(sender, "Commands.Options Unknown");
             StackerConfigOptions.sendOptionsUsage(sender);
         }
     }
@@ -79,30 +105,41 @@ public class StackerCommand implements CommandSuggester {
     @SubCommand("reload")
     @Permission("ultimatestacker.command.reload")
     public void reload(@Sender CommandSender sender) {
-        UltimateStacker.getInstance().runReloadHooks();
-        com.songoda.core.text.lang.Lang.send(sender, "General.Reload Success");
+        runOnGlobalThread(() -> {
+            synchronized (LootTablesConfig.MUTATION_LOCK) {
+                UltimateStacker.getInstance().runReloadHooks();
+            }
+            Runnable sendSuccess = () -> Lang.send(sender, "General.Reload Success");
+            if (sender instanceof Player player) {
+                runOnEntityThread(player, sendSuccess);
+            } else {
+                sendSuccess.run();
+            }
+        });
     }
 
     @SubCommand("loot")
     @Permission("ultimatestacker.command.loot")
     public void loot(@Sender Player sender) {
-        mobLootEditorGui.openMainMenu((Player) sender);
+        runOnEntityThread(sender, () -> mobLootEditorGui.openMainMenu(sender));
     }
 
     @SubCommand("loot {type}")
     @Permission("ultimatestacker.command.loot")
     public void lootType(@Sender CommandSender sender, @Param("type") String type) {
         if (!(sender instanceof Player)) {
-            sender.sendMessage("§cThis command can only be used by players.");
+            Lang.send(sender, "General.Player Only Command");
             return;
         }
-        
+
         try {
             EntityType et = EntityType.valueOf(type.toUpperCase());
-            mobLootEditorGui.openLootListMenu((Player) sender, et, 0, 0);
-        } catch (Exception e) {
+            Player player = (Player) sender;
+            runOnEntityThread(player, () -> mobLootEditorGui.openLootListMenu(player, et, 0, 0));
+        } catch (IllegalArgumentException e) {
             // Support custom IDs (like sheep_white)
-            mobLootEditorGui.openLootListMenu((Player) sender, type, 0, 0);
+            Player player = (Player) sender;
+            runOnEntityThread(player, () -> mobLootEditorGui.openLootListMenu(player, type, 0, 0));
         }
     }
 
@@ -110,52 +147,64 @@ public class StackerCommand implements CommandSuggester {
     @Permission("ultimatestacker.command.customloots")
     public void customLoots(@Sender CommandSender sender, @Param("action") String action) {
         if (!action.equalsIgnoreCase("enable") && !action.equalsIgnoreCase("disable")) {
-            sender.sendMessage("§cUsage: /ultimatestacker customloots <enable|disable>");
+            Lang.send(sender, "Commands.Custom Loot Usage");
             return;
         }
 
         boolean enable = action.equalsIgnoreCase("enable");
-        for (EntityType type : EntityType.values()) {
-            if (type.isSpawnable() && type.isAlive()) {
-                com.songoda.ultimatestacker.config.item.MobSetting setting = mobsConfig.getSettings(type);
-                if (setting != null) {
-                    setting.setCustomLootEnabled(enable);
+        runOnGlobalThread(() -> {
+            for (EntityType type : EntityType.values()) {
+                if (type.isSpawnable() && type.isAlive()) {
+                    MobSetting setting = mobsConfig.getSettings(type);
+                    if (setting != null) {
+                        setting.setCustomLootEnabled(enable);
+                    }
                 }
             }
-        }
-        net.vortexdevelopment.vinject.di.ConfigurationContainer.getInstance().saveConfig(MobsConfig.class);
-        sender.sendMessage("§aSuccessfully " + (enable ? "enabled" : "disabled") + " custom loot for all entities!");
+            ConfigurationContainer.getInstance().saveConfig(MobsConfig.class);
+            Runnable sendResult = () -> Lang.send(sender, enable ? "Commands.Custom Loot Enabled" : "Commands.Custom Loot Disabled");
+            if (sender instanceof Player player) {
+                runOnEntityThread(player, sendResult);
+            } else {
+                sendResult.run();
+            }
+        });
     }
 
     @SubCommand("give {player} {type} {amount=1}")
     @Permission("ultimatestacker.command.give")
     public void give(@Sender CommandSender sender, @Param("player") Player target, @Param("type") EntityType type, @Param("amount") int amount) {
-        if (!sender.hasPermission("ultimatestacker.command.give")) {
-            Lang.send(sender, "General.No Permission");
+        if (amount < 1) {
+            Lang.send(sender, "General.Amount Min");
             return;
         }
 
         ItemStack item = spawnerItemHandler.createSpawnerItem(type, BigInteger.valueOf(amount));
-        target.getInventory().addItem(item);
-        
         String formattedName = mobsConfig.getDisplayName(type);
-        Lang.send(sender, "Spawners.Given",
-            new MiniMessagePlaceholder("amount", String.valueOf(amount)),
-            new MiniMessagePlaceholder("type", formattedName),
-            new MiniMessagePlaceholder("player", target.getName())
-        );
+        runOnEntityThread(target, () -> {
+            Map<Integer, ItemStack> overflow = target.getInventory().addItem(item);
+            overflow.values().forEach(overflowItem -> target.getWorld().dropItemNaturally(target.getLocation(), overflowItem));
+            sendGiveResult(sender, amount, formattedName, target.getName());
+        });
+    }
+
+    private void sendGiveResult(CommandSender sender, int amount, String formattedName, String targetName) {
+        Runnable send = () -> Lang.send(sender, "Spawners.Given",
+                new MiniMessagePlaceholder("amount", String.valueOf(amount)),
+                new MiniMessagePlaceholder("type", formattedName),
+                new MiniMessagePlaceholder("player", targetName));
+        if (sender instanceof Player player) {
+            runOnEntityThread(player, send);
+        } else {
+            runOnGlobalThread(send);
+        }
     }
 
     @SubCommand("spawn {type} {amount=1}")
     @Permission("ultimatestacker.command.spawn")
     public void spawn(@Sender Player sender, @Param("type") EntityType type, @Param("amount") String amountStr) {
-        if (!sender.hasPermission("ultimatestacker.command.spawn")) {
-            Lang.send(sender, "General.No Permission");
-            return;
-        }
-
-        if (UltimateStackerApi.getEntityManager() == null) {
-            Lang.send(sender, "General.Module Not Enabled", new MiniMessagePlaceholder("module", "Entity Stacking"));
+        if (stackedEntityManager == null || !stackedEntityManager.isEnabled()) {
+            Lang.send(sender, "General.Module Not Enabled");
             return;
         }
 
@@ -177,62 +226,78 @@ public class StackerCommand implements CommandSuggester {
             return;
         }
 
-        Location loc = sender.getLocation();
-        LivingEntity entity = (LivingEntity) loc.getWorld().spawn(loc, type.getEntityClass());
-        UltimateStackerApi.getEntityManager().createStack((LivingEntity) entity, amount);
+        runOnEntityThread(sender, () -> {
+            Location loc = sender.getLocation();
+            LivingEntity entity = (LivingEntity) loc.getWorld().spawn(loc, type.getEntityClass());
+            stackedEntityManager.createStack(entity, amount);
 
-        String formattedName = mobsConfig.getDisplayName(type);
-        Lang.send(sender, "Spawners.Spawned",
-            new MiniMessagePlaceholder("amount", amount.toString()),
-            new MiniMessagePlaceholder("type", formattedName)
-        );
+            String formattedName = mobsConfig.getDisplayName(type);
+            Lang.send(sender, "Spawners.Spawned",
+                    new MiniMessagePlaceholder("amount", amount.toString()),
+                    new MiniMessagePlaceholder("type", formattedName)
+            );
+        });
     }
 
     @SubCommand("recipes")
     @Permission("ultimatestacker.command.recipes")
     public void recipes(@Sender CommandSender sender) {
         if (!(sender instanceof Player)) {
-            sender.sendMessage("§cThis command can only be used by players.");
+            Lang.send(sender, "General.Player Only Command");
             return;
         }
-        spawnerRecipeGui.openMainMenu((Player) sender);
+        Player player = (Player) sender;
+        runOnEntityThread(player, () -> spawnerRecipeGui.openMainMenu(player));
     }
 
     @SubCommand("killall {killtype}")
     @Permission("ultimatestacker.command.killall")
     public void killAll(@Sender CommandSender sender, @Param("killtype") String type) {
         if (type.equalsIgnoreCase("items")) {
-            int count = stackClearManager.killItems(sender);
-            Lang.send(sender, "General.KillAll Items", new MiniMessagePlaceholder("amount", String.valueOf(count)));
+            stackClearManager.killItems(count -> sendKillAllResult(sender, true, count));
         } else if (type.equalsIgnoreCase("entities") || type.equalsIgnoreCase("mobs")) {
-            int count = stackClearManager.killEntities(sender);
-            Lang.send(sender, "General.KillAll Entities", new MiniMessagePlaceholder("amount", String.valueOf(count)));
+            stackClearManager.killEntities(count -> sendKillAllResult(sender, false, count));
         } else {
-            sender.sendMessage("§cInvalid type! Use 'items' or 'entities'.");
+            Lang.send(sender, "Commands.KillAll Invalid Type");
         }
     }
 
     @SubCommand("convert {plugin}")
     @Permission("ultimatestacker.command.convert")
     public void convert(@Sender CommandSender sender, @Param("plugin") String plugin) {
-        if (!sender.hasPermission("ultimatestacker.command.convert")) {
-            Lang.send(sender, "General.No Permission");
-            return;
-        }
+        converterManager.convert(plugin, sender);
+    }
 
-        com.songoda.ultimatestacker.converter.StackerConverter converter = converterManager.getConverter(plugin);
-        if (converter == null) {
-            sender.sendMessage("§cUnknown or unavailable converter: " + plugin);
-            sender.sendMessage("§cAvailable converters: " + String.join(", ", converterManager.getAvailableConverters().stream().map(com.songoda.ultimatestacker.converter.StackerConverter::getName).toArray(String[]::new)));
-            return;
+    private void sendKillAllResult(CommandSender sender, boolean items, int count) {
+        Runnable send = () -> Lang.send(sender, items ? "General.KillAll Items" : "General.KillAll Entities",
+                new MiniMessagePlaceholder("amount", String.valueOf(count))
+        );
+        if (sender instanceof Player player) {
+            runOnEntityThread(player, send);
+        } else {
+            runOnGlobalThread(send);
         }
+    }
 
-        converter.convert(sender);
+    private void runOnEntityThread(Player player, Runnable task) {
+        if (ServerProject.isFolia()) {
+            SchedulerUtils.runEntityTask(UltimateStacker.getInstance(), player, task);
+        } else {
+            task.run();
+        }
+    }
+
+    private void runOnGlobalThread(Runnable task) {
+        if (ServerProject.isFolia()) {
+            SchedulerUtils.runTask(UltimateStacker.getInstance(), task);
+        } else {
+            task.run();
+        }
     }
 
     @TabComplete(param = "killtype")
     public List<String> tabCompleteKillAll(@Current String partial) {
-        return filterCompletions(partial, "items", "entities");
+        return filterCompletions(partial, "items", "entities", "mobs");
     }
 
     @TabComplete(param = "action")
@@ -242,12 +307,32 @@ public class StackerCommand implements CommandSuggester {
 
     @TabComplete(param = "type")
     public List<String> tabCompleteEntityTypes(@Current String partial) {
-        // Suggest only living, spawnable entity types
         return filterCompletions(partial, Arrays.stream(EntityType.values())
                 .filter(EntityType::isSpawnable)
                 .filter(EntityType::isAlive)
-                .map(e -> e.name().toLowerCase())
+                .map(e -> e.name().toLowerCase(Locale.ROOT))
                 .toArray(String[]::new));
+    }
+
+    @TabComplete(command = "loot {type}")
+    public List<String> tabCompleteLootTypes(@Current String partial) {
+        Map<String, String> suggestions = new TreeMap<>();
+        for (EntityType entityType : EntityType.values()) {
+            if (entityType.isSpawnable() && entityType.isAlive()) {
+                String name = entityType.name().toLowerCase(Locale.ROOT);
+                suggestions.putIfAbsent(normalizeLootId(name), name);
+            }
+        }
+        for (String lootTableId : lootManager.getLootTableIds()) {
+            if (!lootTableId.isBlank()) {
+                suggestions.putIfAbsent(normalizeLootId(lootTableId), lootTableId);
+            }
+        }
+        return filterCompletions(partial, suggestions.values().toArray(String[]::new));
+    }
+
+    private String normalizeLootId(String lootTableId) {
+        return lootTableId.toLowerCase(Locale.ROOT).replace("minecraft:", "").replace('_', '/');
     }
 
     @TabComplete(param = "amount")
@@ -260,15 +345,16 @@ public class StackerCommand implements CommandSuggester {
         return filterOnlinePlayers(partial);
     }
 
-    @TabComplete(param = "plugin")
-    public List<String> tabCompleteConvertPlugins(@Current String partial) {
-        return filterCompletions(partial, converterManager.getAvailableConverters().stream().map(c -> c.getName()).toArray(String[]::new));
-    }
-
     @TabComplete(param = "option")
     public List<String> tabCompleteOptions(@Current String partial) {
         return filterCompletions(partial, "stack_instakill", "stacking_checks");
     }
-    @Inject
-    private com.songoda.ultimatestacker.stack.spawner.SpawnerRecipeGui spawnerRecipeGui;
+
+    @TabComplete(param = "plugin")
+    public List<String> tabCompleteConvertPlugins(@Current String partial) {
+        return filterCompletions(partial, Stream.concat(
+                        Stream.of("UltimateStacker"),
+                        converterManager.getAvailableConverters().stream().map(StackerConverter::getName))
+                .toArray(String[]::new));
+    }
 }

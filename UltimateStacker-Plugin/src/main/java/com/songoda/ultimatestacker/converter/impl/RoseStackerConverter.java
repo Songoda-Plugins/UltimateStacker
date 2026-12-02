@@ -1,32 +1,19 @@
 package com.songoda.ultimatestacker.converter.impl;
 
-import dev.rosewood.rosestacker.api.RoseStackerAPI;
-import dev.rosewood.rosestacker.stack.StackedSpawner;
-import net.vortexdevelopment.vinject.annotation.DependsOn;
-import net.vortexdevelopment.vinject.annotation.Inject;
-import net.vortexdevelopment.vinject.annotation.component.Element;
-import com.songoda.core.text.MiniMessagePlaceholder;
-import com.songoda.core.text.lang.Lang;
-import com.songoda.ultimatestacker.api.UltimateStackerApi;
+import com.songoda.ultimatestacker.converter.ConverterReflection;
 import com.songoda.ultimatestacker.converter.StackerConverter;
-import com.songoda.ultimatestacker.repository.SpawnerRepository;
-import com.songoda.ultimatestacker.stack.spawner.StackedSpawnerImpl;
-import org.bukkit.Bukkit;
+import com.songoda.ultimatestacker.converter.StackerSnapshot;
+import net.vortexdevelopment.vinject.annotation.component.Element;
 import org.bukkit.Location;
-import org.bukkit.World;
-import org.bukkit.block.BlockState;
-import org.bukkit.block.CreatureSpawner;
-import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.Plugin;
 
 import java.math.BigInteger;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 @Element
-@DependsOn(RoseStackerAPI.class)
-public class RoseStackerConverter extends StackerConverter {
-
-    @Inject
-    private SpawnerRepository spawnerRepository;
+public class RoseStackerConverter implements StackerConverter {
 
     @Override
     public String getName() {
@@ -34,52 +21,28 @@ public class RoseStackerConverter extends StackerConverter {
     }
 
     @Override
-    public void convert(CommandSender sender) {
-        if (!Bukkit.getPluginManager().isPluginEnabled("RoseStacker")) {
-            Lang.send(sender, "General.Prefix", new MiniMessagePlaceholder("message", "<red>RoseStacker is not enabled!</red>"));
-            return;
+    public boolean isAvailable() {
+        return ConverterReflection.getPlugin(getName()) != null;
+    }
+
+    @Override
+    public Collection<StackerSnapshot> getSnapshots() throws ReflectiveOperationException {
+        Plugin plugin = ConverterReflection.getPlugin(getName());
+        if (plugin == null) {
+            return List.of();
         }
 
-        int converted = 0;
-        RoseStackerAPI api = RoseStackerAPI.getInstance();
-
-        for (World world : Bukkit.getWorlds()) {
-            Map<org.bukkit.block.Block, StackedSpawner> spawners = dev.rosewood.rosestacker.RoseStacker.getInstance().getManager(dev.rosewood.rosestacker.manager.StackManager.class).getStackingThread(world).getStackedSpawners();
-            
-            for (Map.Entry<org.bukkit.block.Block, StackedSpawner> entry : spawners.entrySet()) {
-                StackedSpawner stack = entry.getValue();
-                Location loc = stack.getLocation();
-
-                boolean wasLoaded = loc.getChunk().isLoaded();
-                if (!wasLoaded) {
-                    loc.getChunk().load();
-                }
-
-                BlockState state = loc.getBlock().getState();
-                if (state instanceof CreatureSpawner) {
-                    CreatureSpawner spawner = (CreatureSpawner) state;
-
-                    StackedSpawnerImpl vortexSpawner = new StackedSpawnerImpl();
-                    vortexSpawner.setLocation(loc);
-                    vortexSpawner.setAmount(BigInteger.valueOf(stack.getStackSize()));
-                    vortexSpawner.setEntityType(spawner.getSpawnedType());
-                    vortexSpawner.setPersistentEntityType(spawner.getSpawnedType().name());
-
-                    spawnerRepository.save(vortexSpawner);
-                    converted++;
-                }
-
-                if (!wasLoaded) {
-                    loc.getChunk().unload();
-                }
+        Class<?> apiClass = ConverterReflection.loadClass(plugin, "dev.rosewood.rosestacker.api.RoseStackerAPI");
+        Object api = ConverterReflection.invokeStatic(apiClass, "getInstance", new Class<?>[0]);
+        Object stackedSpawners = ConverterReflection.invoke(api, "getStackedSpawners");
+        Collection<StackerSnapshot> snapshots = new ArrayList<>();
+        for (Object spawner : ConverterReflection.values(stackedSpawners)) {
+            Location location = ConverterReflection.location(spawner);
+            BigInteger amount = ConverterReflection.amount(ConverterReflection.invoke(spawner, "getStackSize"));
+            if (location != null && amount != null && amount.signum() > 0) {
+                snapshots.add(new StackerSnapshot(location, amount));
             }
         }
-
-        // Reload cache
-        if (UltimateStackerApi.getSpawnerManager() instanceof com.songoda.ultimatestacker.stack.spawner.StackedSpawnerManagerImpl impl) {
-            impl.loadCache();
-        }
-
-        sender.sendMessage("§aConverted " + converted + " spawners from RoseStacker!");
+        return snapshots;
     }
 }

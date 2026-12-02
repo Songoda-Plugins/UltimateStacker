@@ -1,0 +1,53 @@
+Main Menu:
+  Title: "<gradient:#9200B7:#137FFF>Spawner Recipes</gradient>"
+  Rows: 6
+  Border Material: BLACK_STAINED_GLASS_PANE
+  Items Per Page: 28
+  Item Columns: 7
+  Item Start X: 1
+  Item Start Y: 1
+  Entity Icon Fallback: SPAWNER
+  Entity Name: "<gradient:#9200B7:#137FFF><entity></gradient>"
+  Has Recipe Value: Yes
+  Missing Recipe Value: No
+  Has Recipe Lore: "<primary-color>Has Recipe: <secondary-color><status>"
+  Missing Recipe Lore: "<primary-color>Has Recipe: <red><status>"
+  Edit Recipe Lore: "<primary-color>Click to edit recipe"
+  Previous Material: ARROW
+  Previous Name: "<primary-color>Previous"
+  Previous X: 2
+  Previous Y: 5
+  Next Material: ARROW
+  Next Name: "<primary-color>Next Page"
+  Next X: 6
+  Next Y: 5
+
+Recipe Editor:
+  Title: "<gradient:#9200B7:#137FFF>Recipe: <entity></gradient>"
+  Rows: 6
+  Background Material: LIGHT_BLUE_STAINED_GLASS_PANE
+  Background Name: " "
+  Empty Slot Material: LIGHT_GRAY_STAINED_GLASS_PANE
+  Empty Slot Name: "<gray>Empty Slot"
+  Grid Start X: 3
+  Grid Start Y: 1
+  Toggle Material: COMPASS
+  Toggle Name: "<primary-color>Recipe Type: <secondary-color><type>"
+  Shaped Text: Shaped
+  Shapeless Text: Shapeless
+  Toggle X: 1
+  Toggle Y: 2
+  Save Material: LIME_DYE
+  Save Name: "<primary-color>Save Recipe"
+  Save X: 7
+  Save Y: 2
+  Delete Material: RED_DYE
+  Delete Name: "<primary-color>Delete Recipe"
+  Delete X: 7
+  Delete Y: 3
+  Back Material: ARROW
+  Back Name: "<primary-color>Back"
+  Back X: 0
+  Back Y: 5
+  Recipe Stored Message: "<primary-color>Recipe stored!"
+  Recipe Deleted Message: "<primary-color>Recipe deleted!"

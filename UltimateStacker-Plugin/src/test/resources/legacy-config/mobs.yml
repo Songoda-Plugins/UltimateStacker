@@ -1,0 +1,6 @@
+Mobs:
+  COW:
+    Enabled: true
+    Display Name: Cow
+    Max Stack Size: 50
+    Kill Whole Stack: true

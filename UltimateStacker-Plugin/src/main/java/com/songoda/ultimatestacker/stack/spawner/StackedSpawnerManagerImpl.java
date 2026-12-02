@@ -1,95 +1,115 @@
 package com.songoda.ultimatestacker.stack.spawner;
 
-import net.vortexdevelopment.vinject.annotation.Inject;
-import net.vortexdevelopment.vinject.annotation.component.Component;
-import net.vortexdevelopment.vinject.annotation.lifecycle.PostConstruct;
-import com.songoda.core.text.MiniMessagePlaceholder;
-import com.songoda.core.text.lang.Lang;
-import com.songoda.core.text.hologram.Hologram;
-import com.songoda.core.text.hologram.HologramManager;
-import com.songoda.ultimatestacker.api.event.spawner.SpawnerBreakEvent;
+import com.songoda.core.SongodaPlugin;
+import com.songoda.core.compatibility.folia.SchedulerUtils;
+import com.songoda.ultimatestacker.api.common.CleanupAction;
+import com.songoda.ultimatestacker.api.common.Keys;
 import com.songoda.ultimatestacker.api.event.spawner.SpawnerPlaceEvent;
 import com.songoda.ultimatestacker.api.modules.stack.spawner.StackedSpawner;
 import com.songoda.ultimatestacker.api.modules.stack.spawner.StackedSpawnerManager;
+import com.songoda.ultimatestacker.config.MobsConfig;
 import com.songoda.ultimatestacker.config.SpawnerConfig;
-import com.songoda.ultimatestacker.repository.SpawnerRepository;
+import com.songoda.ultimatestacker.config.SpawnerTypesConfig;
+import com.songoda.ultimatestacker.database.entity.SpawnerStackData;
+import com.songoda.ultimatestacker.database.repository.SpawnerRepository;
+import com.songoda.ultimatestacker.stack.ValidatedStackLocation;
+import com.songoda.ultimatestacker.stack.spawner.handler.SpawnerHologramHandler;
+import com.songoda.ultimatestacker.stack.spawner.handler.SpawnerItemHandler;
+import com.songoda.ultimatestacker.stack.spawner.upgrade.SpawnerUpgradeService;
+import net.vortexdevelopment.vinject.annotation.Inject;
+import net.vortexdevelopment.vinject.annotation.component.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.CreatureSpawner;
-import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.entity.EntityType;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.NotNull;
 
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 @Component
-public class StackedSpawnerManagerImpl implements StackedSpawnerManager {
+public class StackedSpawnerManagerImpl implements StackedSpawnerManager, Listener {
+
+    private final Map<Location, StackedSpawnerImpl> spawnerCache = new ConcurrentHashMap<>();
 
     @Inject
     private SpawnerConfig spawnerConfig;
 
     @Inject
+    private SpawnerTypesConfig spawnerTypesConfig;
+
+    @Inject
     private SpawnerRepository spawnerRepository;
 
     @Inject
-    private com.songoda.ultimatestacker.config.MobsConfig mobsConfig;
+    private MobsConfig mobsConfig;
 
-    private final Map<Location, StackedSpawnerImpl> spawnerCache = new ConcurrentHashMap<>();
+    @Inject
+    private SpawnerUpgradeService upgradeService;
 
-    @PostConstruct
-    private void init() {
-        loadCache();
-    }
-
-    public void loadCache() {
-        spawnerCache.clear();
-        com.songoda.ultimatestacker.api.common.CleanupAction action = spawnerConfig.getCleanupAction();
-
-        for (StackedSpawnerImpl spawner : spawnerRepository.findAll()) {
-            if (spawner.getLocation() != null) {
-                Block block = spawner.getLocation().getBlock();
-                boolean isValid = block.getType() == Material.SPAWNER;
-
-                if (!isValid) {
-                    handleInvalidSpawner(spawner, action);
-                    continue;
-                }
-
-                if (block.getState() instanceof CreatureSpawner cs) {
-                    spawner.setEntityType(cs.getSpawnedType());
-                    // Sync persistent type if not set or changed
-                    String currentType = cs.getSpawnedType().name();
-                    if (spawner.getPersistentEntityType() == null || !spawner.getPersistentEntityType().equals(currentType)) {
-                        spawner.setPersistentEntityType(currentType);
-                        spawnerRepository.save(spawner);
-                    }
-                }
-
-                spawnerCache.put(spawner.getLocation(), spawner);
-                updateHologram(spawner);
-            }
+    public void loadLoadedWorlds() {
+        for (World world : Bukkit.getWorlds()) {
+            loadWorld(world);
         }
     }
 
-    private void handleInvalidSpawner(StackedSpawnerImpl spawner, com.songoda.ultimatestacker.api.common.CleanupAction action) {
-        String locStr = spawner.getLocation().getWorld().getName() + ", " + spawner.getLocation().getBlockX() + ", " + spawner.getLocation().getBlockY() + ", " + spawner.getLocation().getBlockZ();
-        String typeInfo = spawner.getPersistentEntityType() != null ? spawner.getPersistentEntityType() : "Unknown";
+    public void loadWorld(World world) {
+        CleanupAction action = spawnerConfig.getCleanupAction();
+        for (SpawnerStackData data : spawnerRepository.loadByWorldName(world.getName())) {
+            Location location;
+            try {
+                location = new ValidatedStackLocation(data.getLocation()).toLocation();
+            } catch (IllegalArgumentException exception) {
+                handleInvalidRecord(data, action, exception.getMessage());
+                continue;
+            }
 
-        switch (action) {
-            case WARN:
-                org.bukkit.Bukkit.getLogger().warning("[UltimateStacker] Invalid spawner found at " + locStr + " (Type: " + typeInfo + ", Amount: " + spawner.getAmount() + "). Skipping...");
-                break;
-            case REMOVE:
-                org.bukkit.Bukkit.getLogger().info("[UltimateStacker] Removing invalid spawner from database: " + locStr + " (Type: " + typeInfo + ", Amount: " + spawner.getAmount() + ")");
-                spawnerRepository.delete(spawner);
-                break;
-            case SKIP:
-            default:
-                // Do nothing, just don't add to cache
-                break;
+            StackedSpawnerImpl spawner = new StackedSpawnerImpl(data);
+            Location key = normalizeLocation(location);
+            spawnerCache.put(key, spawner);
+            SchedulerUtils.runLocationTask(SongodaPlugin.getInstance(), location, () -> {
+                if (spawnerCache.get(key) != spawner) {
+                    return;
+                }
+                if (spawner.getEntityType() == null
+                        && location.getBlock().getState() instanceof CreatureSpawner creatureSpawner) {
+                    EntityType entityType = creatureSpawner.getSpawnedType();
+                    if (entityType != null) {
+                        spawner.setEntityType(entityType);
+                        spawner.setPersistentEntityType(entityType.name());
+                        saveSpawner(spawner);
+                    }
+                }
+                SpawnerHologramHandler.removeHologram(spawner);
+                updateHologram(spawner);
+            });
+        }
+    }
+
+    @EventHandler
+    public void onWorldLoad(WorldLoadEvent event) {
+        loadWorld(event.getWorld());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldUnload(WorldUnloadEvent event) {
+        if (!event.isCancelled()) {
+            unloadWorld(event.getWorld());
         }
     }
 
@@ -100,15 +120,18 @@ public class StackedSpawnerManagerImpl implements StackedSpawnerManager {
 
     @Override
     public StackedSpawner getStackedSpawner(Location location) {
-        if (location == null) return null;
-        return spawnerCache.get(location);
+        if (location == null) {
+            return null;
+        }
+        SchedulerUtils.requireOwnedByCurrentRegion(location, "Spawner operations");
+        return spawnerCache.get(normalizeLocation(location));
     }
 
-    @Override
-    public StackedSpawner createStackedSpawner(BlockPlaceEvent event) {
+    public StackedSpawner createStackedSpawnerFromPlacementEvent(@NotNull BlockPlaceEvent event) {
         if (!spawnerConfig.isEnabled()) {
             return null;
         }
+        SchedulerUtils.requireOwnedByCurrentRegion(event.getBlock(), "Spawner operations");
 
         Block block = event.getBlock();
         if (block.getType() != Material.SPAWNER) {
@@ -116,138 +139,163 @@ public class StackedSpawnerManagerImpl implements StackedSpawnerManager {
         }
 
         Location location = block.getLocation();
-        StackedSpawnerImpl stackedSpawner = new StackedSpawnerImpl();
-        stackedSpawner.setLocation(location);
-        stackedSpawner.setAmount(BigInteger.ONE);
+        StackedSpawnerImpl stackedSpawner = new StackedSpawnerImpl(location);
+        stackedSpawner.setAmount(SpawnerItemHandler.getSpawnerItemAmount(event.getItemInHand()));
 
-        // Get entity type from spawner
-        if (block.getState() instanceof CreatureSpawner cs) {
-            stackedSpawner.setEntityType(cs.getSpawnedType());
-            stackedSpawner.setPersistentEntityType(cs.getSpawnedType().name());
+        EntityType entityType = getSpawnerEntityType(event);
+        if (entityType == null) {
+            return null;
         }
 
-        stackedSpawner = spawnerRepository.save(stackedSpawner);
-        spawnerCache.put(location, stackedSpawner);
+        if (block.getState() instanceof CreatureSpawner creatureSpawner && creatureSpawner.getSpawnedType() != entityType) {
+            creatureSpawner.setSpawnedType(entityType);
+            creatureSpawner.update(false, false);
+        }
+        stackedSpawner.setEntityType(entityType);
+        stackedSpawner.setPersistentEntityType(entityType.name());
 
-        // Emit event
+        Location key = normalizeLocation(location);
+        spawnerCache.put(key, stackedSpawner);
+        spawnerRepository.saveAsync(stackedSpawner.getData());
+
         SpawnerPlaceEvent placeEvent = new SpawnerPlaceEvent(event, stackedSpawner);
-        org.bukkit.Bukkit.getPluginManager().callEvent(placeEvent);
+        Bukkit.getPluginManager().callEvent(placeEvent);
+        if (placeEvent.isCancelled()) {
+            event.setCancelled(true);
+            deleteStackedSpawner(stackedSpawner);
+            return null;
+        }
 
         updateHologram(stackedSpawner);
-
         return stackedSpawner;
     }
 
     @Override
-    public void handleSpawnerBreak(BlockBreakEvent event) {
-        if (!spawnerConfig.isEnabled()) {
-            return;
-        }
-
-        Block block = event.getBlock();
-        if (block.getType() != Material.SPAWNER) {
-            return;
-        }
-
-        Location location = block.getLocation();
-        StackedSpawner stackedSpawner = getStackedSpawner(location);
-
-        if (stackedSpawner == null) {
-            return; // Not a stacked spawner
-        }
-
-        // Emit event
-        SpawnerBreakEvent breakEvent = new SpawnerBreakEvent(event, (StackedSpawnerImpl) stackedSpawner);
-        org.bukkit.Bukkit.getPluginManager().callEvent(breakEvent);
-
-        if (breakEvent.isCancelled()) {
-            event.setCancelled(true);
-            return;
-        }
-
-        // Remove one from stack
-        StackedSpawnerImpl stackedSpawnerImpl = (StackedSpawnerImpl) stackedSpawner;
-        if (stackedSpawnerImpl.getAmount().compareTo(BigInteger.ONE) > 0) {
-            stackedSpawnerImpl.removeAmount(BigInteger.ONE);
-            spawnerRepository.save(stackedSpawnerImpl);
-            event.setCancelled(true);
-            updateHologram(stackedSpawnerImpl);
-            // Don't break the block, just reduce stack
-        } else {
-            // Last spawner, remove from everything
-            deleteStackedSpawner(stackedSpawnerImpl);
-        }
-    }
-
-    @Override
-    public void deleteStackedSpawner(StackedSpawner spawnerInterface) {
+    public void deleteStackedSpawner(@NotNull StackedSpawner spawnerInterface) {
         if (!(spawnerInterface instanceof StackedSpawnerImpl spawner)) {
             return;
         }
-
-        // Must remove hologram BEFORE deleting from repository to preserve ID
+        SchedulerUtils.requireOwnedByCurrentRegion(spawner.getLocation(), "Spawner operations");
         removeHologram(spawner);
-        spawnerRepository.delete(spawner);
-        if (spawner.getLocation() != null) {
-            spawnerCache.remove(spawner.getLocation());
-        }
+        spawnerCache.remove(normalizeLocation(spawner.getLocation()));
+        CompletableFuture.runAsync(() -> {
+            try {
+                spawnerRepository.delete(spawner.getData());
+            } catch (RuntimeException exception) {
+                Bukkit.getLogger().log(Level.SEVERE,
+                        "Failed to delete stacked spawner from database at " + spawner.getLocation(), exception);
+            }
+        });
     }
 
     @Override
-    public void applyUpgrades(StackedSpawner stackedSpawner, CreatureSpawner spawner) {
-        /* Currently Unsupported
-        if (!spawnerConfig.isUpgradesEnabled()) {
+    public void applyUpgrades(@NotNull StackedSpawner stackedSpawner, @NotNull CreatureSpawner spawner) {
+        if (!spawnerConfig.isUpgradesEnabled() || !(stackedSpawner instanceof StackedSpawnerImpl impl)) {
             return;
         }
-
-        upgradeService.applyUpgrades((StackedSpawnerImpl) stackedSpawner, spawner);
-        */
+        boolean needsBaseDelay = impl.getBaseMinSpawnDelay() == null || impl.getBaseMaxSpawnDelay() == null;
+        upgradeService.applyUpgrades(impl, spawner);
+        if (needsBaseDelay) {
+            saveSpawner(impl);
+        }
     }
 
     @Override
-    public void updateHologram(StackedSpawner spawnerInterface) {
-        if (!spawnerConfig.isHologramsEnabled()) return;
-        if (!(spawnerInterface instanceof StackedSpawnerImpl spawner)) return;
-        if (spawner.getLocation() == null) return;
-        if (!spawner.getLocation().getChunk().isLoaded()) return;
-
-        String id = "spawner_" + spawner.getId();
-        Hologram hologram = HologramManager.getHologram(id);
-        
-        if (hologram == null) {
-            org.bukkit.Location loc = spawner.getLocation().clone().add(0.5, 1.2, 0.5);
-            hologram = new Hologram(id, loc);
-
-            // Register placeholders
-            hologram.registerPlaceholder(() -> new MiniMessagePlaceholder("amount", spawner.getAmount().toString()), 20L);
-            hologram.registerPlaceholder(() -> {
-                org.bukkit.entity.EntityType entityType = spawner.getEntityType();
-
-                Object typeValue = "Unknown";
-                if (entityType != null) {
-                    typeValue = mobsConfig.getDisplayNameComponent(entityType, spawnerConfig.isAutoTranslateNames());
-                } else if (spawner.getCustomEntityType() != null) {
-                    typeValue = spawner.getCustomEntityType();
-                }
-
-                return typeValue instanceof net.kyori.adventure.text.Component comp ?
-                        new MiniMessagePlaceholder("type", comp) :
-                        new MiniMessagePlaceholder("type", (String) typeValue);
-            }, 0L);
-
-            HologramManager.createHologram(hologram);
+    public void updateHologram(@NotNull StackedSpawner spawnerInterface) {
+        if (!(spawnerInterface instanceof StackedSpawnerImpl spawner)) {
+            return;
         }
-        
-        hologram.setLines(Lang.replaceStaticPlaceholders(new ArrayList<>(spawnerConfig.getHologramFormat())));
+        SchedulerUtils.requireOwnedByCurrentRegion(spawner.getLocation(), "Spawner operations");
+        if (spawnerCache.get(normalizeLocation(spawner.getLocation())) != spawner) {
+            return;
+        }
+        SpawnerHologramHandler.updateHologram(spawner, spawnerConfig, spawnerTypesConfig, mobsConfig);
     }
 
     @Override
-    public void removeHologram(StackedSpawner spawnerInterface) {
-        if (!(spawnerInterface instanceof StackedSpawnerImpl spawner)) return;
-        String id = "spawner_" + spawner.getId();
-        com.songoda.core.text.hologram.Hologram hologram = com.songoda.core.text.hologram.HologramManager.getHologram(id);
-        if (hologram != null) {
-            com.songoda.core.text.hologram.HologramManager.removeHologram(hologram);
+    public void removeHologram(@NotNull StackedSpawner spawnerInterface) {
+        if (!(spawnerInterface instanceof StackedSpawnerImpl spawner)) {
+            return;
         }
+        SchedulerUtils.requireOwnedByCurrentRegion(spawner.getLocation(), "Spawner operations");
+        SpawnerHologramHandler.removeHologram(spawner);
+    }
+
+    public void unloadWorld(World world) {
+        spawnerCache.keySet().removeIf(loc -> loc.getWorld() != null && loc.getWorld().equals(world));
+    }
+
+    private void handleInvalidRecord(SpawnerStackData data, CleanupAction action, String reason) {
+        String description = "stacked_spawners record ID " + data.getId() + ": " + reason;
+        if (action == CleanupAction.WARN) {
+            SongodaPlugin.getInstance().getLogger().warning("Skipping invalid " + description + ". Database record retained.");
+        } else if (action == CleanupAction.REMOVE) {
+            try {
+                spawnerRepository.delete(data);
+                SongodaPlugin.getInstance().getLogger().info("Removed invalid " + description + ".");
+            } catch (RuntimeException exception) {
+                SongodaPlugin.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to remove invalid " + description
+                                + ". Record skipped and retained in the database.", exception);
+            }
+        }
+    }
+
+    public void saveSpawner(StackedSpawnerImpl spawner) {
+        spawnerRepository.saveAsync(spawner.getData());
+    }
+
+    @Override
+    public StackedSpawner createStackedSpawner(@NotNull Location location, @NotNull EntityType entityType, @NotNull BigInteger amount) {
+        if (!spawnerConfig.isEnabled()) {
+            return null;
+        }
+        SchedulerUtils.requireOwnedByCurrentRegion(location, "Spawner operations");
+        if (amount == null || amount.signum() <= 0) {
+            return null;
+        }
+
+        Location key = normalizeLocation(location);
+        if (spawnerCache.containsKey(key)) {
+            return null;
+        }
+
+        StackedSpawnerImpl spawner = new StackedSpawnerImpl(key);
+        spawner.setAmount(amount);
+        spawner.setEntityType(entityType);
+        spawner.setPersistentEntityType(entityType.name());
+        spawnerRepository.saveAsync(spawner.getData());
+        spawnerCache.put(key, spawner);
+        try {
+            updateHologram(spawner);
+        } catch (RuntimeException exception) {
+            SongodaPlugin.getInstance().getLogger().log(Level.WARNING,
+                    "[UltimateStacker] Created stacked spawner at " + location
+                            + ", but failed to update its hologram.", exception);
+        }
+        return spawner;
+    }
+
+    private EntityType getSpawnerEntityType(BlockPlaceEvent event) {
+        if (!event.getItemInHand().hasItemMeta()) {
+            return null;
+        }
+        String typeName = event.getItemInHand().getItemMeta().getPersistentDataContainer().get(Keys.SPAWNER_TYPE, PersistentDataType.STRING);
+        if (typeName == null) {
+            return null;
+        }
+        try {
+            return EntityType.valueOf(typeName);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    public void deleteStackedSpawnerWithRetry(StackedSpawner spawnerInterface) {
+        deleteStackedSpawner(spawnerInterface);
+    }
+
+    private Location normalizeLocation(Location location) {
+        return new Location(location.getWorld(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 }

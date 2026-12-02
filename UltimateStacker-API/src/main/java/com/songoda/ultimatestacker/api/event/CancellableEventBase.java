@@ -1,20 +1,41 @@
 package com.songoda.ultimatestacker.api.event;
 
 import org.bukkit.event.Cancellable;
-import org.bukkit.event.Event;
-import org.bukkit.event.HandlerList;
-import org.jetbrains.annotations.NotNull;
 
+/**
+ * Base class for UltimateStacker events whose listeners can cancel the action.
+ */
 public abstract class CancellableEventBase extends EventBase implements Cancellable {
 
 
+    /**
+     * Whether this event has been cancelled.
+     */
     protected boolean cancelled = false;
 
+    /**
+     * Creates a cancellable UltimateStacker event.
+     */
+    public CancellableEventBase() {
+    }
 
+    /**
+     * Returns whether the event has been cancelled.
+     *
+     * @return {@code true} if cancelled
+     */
     @Override
     public boolean isCancelled() {
         return cancelled;
     }
 
-    public abstract void setCancelled(boolean cancel);
+    /**
+     * Updates the cancelled state of the event.
+     *
+     * @param cancel {@code true} to cancel the event
+     */
+    @Override
+    public void setCancelled(boolean cancel) {
+        this.cancelled = cancel;
+    }
 }
